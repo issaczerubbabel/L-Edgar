@@ -398,7 +398,12 @@ completely: no capture and no Unparsed alert. The list covers:
   `Up to ₹2,500 in welcome rewards`, `EMI starts at`, `Earn flat ₹11 cashback`, `cashback on ... recharge`),
   and gaming offers (`Rs.50 Bonus to be credited`, `Credited Bonus with Rs.500`, `Prize Pool`);
 - HDFC's email about a card payment's forex markup (`Debit Card ending in XX5678 was used for an international purchase`),
-  which repeats a payment already alerted from the same source, so it would otherwise be a second capture.
+  which repeats a payment already alerted from the same source, so it would otherwise be a second capture;
+- HDFC's two emails around an E-mandate on a debit card: the day-before notice (`There is an upcoming E-mandate
+  (Auto payment) of INR ...`) and the paid notice (`Your ... bill, set up through E-mandate (Auto payment), has been
+  successfully paid using your HDFC Bank Debit Card ...`). The debit itself has its own `debited via Debit Card`
+  email, which is read. That held for both bills seen (November and December 2026); if one ever comes without it,
+  the paid notice will have to be read instead.
 
 An alert that says money was credited (`has been credited`, `credited to your A/c`, `credited back to`) is
 never a Not-a-payment alert (money still to come, `can be credited to`, and `has been Credited Bonus` don't count), so a refund or cashback actually credited still parses, and so does a mandate's

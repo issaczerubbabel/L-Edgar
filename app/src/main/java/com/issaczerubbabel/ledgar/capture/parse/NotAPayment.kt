@@ -40,7 +40,12 @@ object NotAPayment {
         phrase("""\bearn\b.{0,30}?\bcashback\b"""),
         phrase("""\bcashback\s+on\b.{0,40}?\brecharge\b"""),
         // A notice about a card payment already alerted: "Your HDFC Bank Debit Card ... was used for an international purchase".
-        phrase("""\bwas\s+used\s+for\s+an\s+international\s+purchase\b""")
+        phrase("""\bwas\s+used\s+for\s+an\s+international\s+purchase\b"""),
+        // HDFC's emails around an E-mandate (Auto payment) on a debit card: "There is an upcoming E-mandate" the day
+        // before, and "Your <MERCHANT> bill, set up through E-mandate (Auto payment), has been successfully paid using
+        // your HDFC Bank Debit Card", minutes after the email that reports the debit itself.
+        phrase("""\bupcoming\s+e-?mandate\b"""),
+        phrase("""\bset\s+up\s+through\s+e-?mandate\b.{0,40}?\bsuccessfully\s+paid\s+using\s+your\s+hdfc\s+bank\s+debit\s+card\b""")
     )
 
     /**
