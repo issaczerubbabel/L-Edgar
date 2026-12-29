@@ -97,7 +97,12 @@ alert) are defined in [CONTEXT.md](../CONTEXT.md).
    day the payments run from morning to night (`EveningLog.queue`). Each shows its merchant, amount and time, an
    empty Description with the keyboard up, the Categories with the guess picked, and optional Remarks. **Next**
    confirms and moves on, **Later** puts the payment at the end, still waiting, and **Not mine** dismisses it. Next
-   and Not mine offer the same 5-second Undo as To review, whose view model does all the work. It sits outside App
+   and Not mine offer the same 5-second Undo as To review, whose view model does all the work.
+   Every kind of waiting capture can be finished here (`EveningLog.question`, `EveningLog.needs`): one that may
+   already be in the Ledger asks **Same one** or Add anyway, a Split repayment **Mark paid** or Add as income, and
+   a Suggested Transfer its From and To Accounts, or Two payments. "It's a Transfer" asks for the other Account
+   instead of a Category. The Account is asked for only when it's unknown, and a guess ("HDFC Savings?") still
+   needs a tap. The last step offers **Add a missing one**, which opens Quick Add. The sheet sits outside App
    Lock but never shows over the lock screen. "Open To review" is there for what it leaves out: the amount, the
    date and Splits.
 6. **Unreadable alerts.** If a bank changes its wording and an alert can't be read, it appears under
