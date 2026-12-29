@@ -16,6 +16,13 @@ data class ChangelogRelease(
 
 val changelogReleases: List<ChangelogRelease> = listOf(
     ChangelogRelease(
+        version = "v1.10.0",
+        date = "2026-12-29",
+        developer = listOf(
+            "Evening log design: Evening log, Description and Remarks in the glossary, and ADR-0014 (Descriptions are typed)"
+        )
+    ),
+    ChangelogRelease(
         version = "v1.9.0",
         date = "2026-12-07",
         added = listOf(
