@@ -11,6 +11,7 @@ which is also what the app shows under More > Changelog. Developer notes appear 
 ### Developer
 
 - Evening log design: Evening log, Description and Remarks in the glossary, and ADR-0014 (Descriptions are typed)
+- CaptureLinkTest: dates its captures today, so two tests stop failing once a fixed date is 35 days old
 
 ## [1.9.0] - 2026-12-07
 
