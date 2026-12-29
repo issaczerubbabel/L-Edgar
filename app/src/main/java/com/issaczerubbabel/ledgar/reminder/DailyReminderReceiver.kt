@@ -28,7 +28,7 @@ class DailyReminderReceiver : BroadcastReceiver() {
     // Method names are prefixed to avoid colliding with another @EntryPoint interface's method of
     // the same name but a different return type: Hilt aggregates all of them onto one generated
     // component, and two same-named, differently-typed getters there fail to compile (as
-    // notifier() once did here, clashing with CaptureActionReceiver.Dependencies.notifier()).
+    // two notifier() getters once did).
     @EntryPoint
     @InstallIn(SingletonComponent::class)
     interface Dependencies {

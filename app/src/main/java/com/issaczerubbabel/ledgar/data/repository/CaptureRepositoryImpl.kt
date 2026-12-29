@@ -6,7 +6,6 @@ import com.issaczerubbabel.ledgar.capture.SamePaymentSplitter
 import com.issaczerubbabel.ledgar.capture.CaptureTrace
 import com.issaczerubbabel.ledgar.capture.bestEffort
 import com.issaczerubbabel.ledgar.capture.categorize.MerchantRuleTeacher
-import com.issaczerubbabel.ledgar.capture.notify.displayTitle
 import com.issaczerubbabel.ledgar.capture.pair.LedgerCandidates
 import com.issaczerubbabel.ledgar.capture.pair.LedgerMatchFinder
 import com.issaczerubbabel.ledgar.capture.pair.LedgerMatcher
@@ -22,12 +21,11 @@ import com.issaczerubbabel.ledgar.data.local.entity.AccountAlias
 import com.issaczerubbabel.ledgar.data.local.entity.CaptureAlert
 import com.issaczerubbabel.ledgar.data.local.entity.CapturedTransaction
 import com.issaczerubbabel.ledgar.data.local.entity.ExpenseRecord
-import com.issaczerubbabel.ledgar.data.local.entity.MerchantRule
-import com.issaczerubbabel.ledgar.data.local.entity.MerchantRuleKey
 import com.issaczerubbabel.ledgar.data.local.entity.TransactionSplitRecord
 import com.issaczerubbabel.ledgar.data.local.entity.TransactionSplitShareRecord
 import com.issaczerubbabel.ledgar.data.local.entity.UnparsedAlert
 import com.issaczerubbabel.ledgar.split.SplitMath
+import com.issaczerubbabel.ledgar.util.DescriptionRule
 import com.issaczerubbabel.ledgar.util.TransactionType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -59,16 +57,6 @@ class CaptureRepositoryImpl @Inject constructor(
 
     override suspend fun getById(captureId: Long): CapturedTransaction? = captureDao.getById(captureId)
 
-    override fun observeRenames(): Flow<Map<MerchantRuleKey, String>> =
-        merchantRuleDao.observeRenames().map { renames ->
-            renames.associate { MerchantRuleKey(it.merchantNorm, it.direction) to it.description }
-        }
-
-    override suspend fun titleFor(capture: CapturedTransaction): String =
-        CaptureTrace.parse(capture.traceJson).let { trace ->
-            capture.displayTitle(trace.titleBeforeBankText(trace.renameOf(capture.merchantNorm) { merchantRuleDao.get(it, capture.direction)?.description }))
-        }
-
     override suspend fun confirm(captureId: Long, edits: CaptureEdits): Long? {
         val expenseId = confirmInTransaction(captureId, edits)
         // What this Confirm taught (a rule, an alias, one more past Transaction) can sharpen the
@@ -85,6 +73,7 @@ class CaptureRepositoryImpl @Inject constructor(
     private suspend fun confirmInTransaction(captureId: Long, edits: CaptureEdits): Long? = database.withTransaction {
         val capture = captureDao.getById(captureId) ?: return@withTransaction null
         if (!capture.isWaiting()) return@withTransaction null
+        if (DescriptionRule.isMissing(edits.type, edits.description)) return@withTransaction null
 
         val isTransfer = edits.type == TransactionType.TRANSFER
         val otherAccountId = edits.otherAccountId.takeIf { isTransfer }
@@ -116,7 +105,7 @@ class CaptureRepositoryImpl @Inject constructor(
                 date = date.toString(),
                 type = edits.type,
                 category = category,
-                description = edits.description,
+                description = edits.description.trim(),
                 amount = loggedAmount,
                 accountId = if (isTransfer) null else edits.accountId,
                 remarks = edits.remarks,
@@ -172,18 +161,6 @@ class CaptureRepositoryImpl @Inject constructor(
             type = edits.type,
             category = category,
             alwaysUse = edits.alwaysUse,
-            description = { existing ->
-                val typed = edits.description.trim()
-                // Renaming is remembered; confirming with the bank's own text forgets an earlier rename.
-                // A Suggested description is a guess for this payment, not a new name for the merchant,
-                // so keeping one (or picking one of its chips) leaves the rule's rename as it was.
-                when {
-                    typed.isEmpty() || typed == capture.displayTitle() -> null
-                    CaptureTrace.parse(capture.traceJson).descriptionGuesses.any { it.equals(typed, ignoreCase = true) } ->
-                        existing?.description
-                    else -> typed
-                }
-            },
             toAccountId = otherAccountId
         )
         expenseId
@@ -218,8 +195,6 @@ class CaptureRepositoryImpl @Inject constructor(
             type = transaction.type,
             category = transaction.category,
             alwaysUse = false,
-            // A hand-typed description is often about that one payment, so it never renames the merchant.
-            description = { existing -> existing?.description },
             toAccountId = null
         )
         true
@@ -235,12 +210,10 @@ class CaptureRepositoryImpl @Inject constructor(
         type: String,
         category: String,
         alwaysUse: Boolean,
-        /** The rule's description from the existing rule: the user's rename, or null to forget it. */
-        description: (existing: MerchantRule?) -> String?,
         toAccountId: Long?
     ) {
         teachAlias(capture.accountHint, accountId)
-        ruleTeacher.teach(capture, type, category, alwaysUse, description, toAccountId)
+        ruleTeacher.teach(capture, type, category, alwaysUse, toAccountId)
     }
 
     /** Picking an account for an alert we couldn't place teaches the alias for next time. */

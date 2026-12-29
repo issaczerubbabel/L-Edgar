@@ -10,7 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.issaczerubbabel.ledgar.capture.CaptureConfirmation
 import com.issaczerubbabel.ledgar.capture.CaptureConfirmer
 import com.issaczerubbabel.ledgar.capture.CaptureDraftHandoff
-import com.issaczerubbabel.ledgar.capture.notify.displayTitle
+import com.issaczerubbabel.ledgar.capture.displayTitle
 import com.issaczerubbabel.ledgar.data.bucket.BucketPreview
 import com.issaczerubbabel.ledgar.data.bucket.BucketPreviewCalculator
 import com.issaczerubbabel.ledgar.data.bucket.BucketPreviewContext
@@ -189,9 +189,9 @@ class LogViewModel @Inject constructor(
         askForDescription = false
     }
 
-    /** Only a new Transaction is held to it: not an edit, a Repeat rule or its occurrence. */
+    /** Only a new Transaction (a capture's included) is held to it: not an edit, a Repeat rule or its occurrence. */
     private val descriptionMissing: Boolean
-        get() = !isEditMode && !isCaptureMode && repeatEditMode == RepeatEditMode.None &&
+        get() = !isEditMode && repeatEditMode == RepeatEditMode.None &&
             DescriptionRule.isMissing(selectedType, description)
 
     /** The amount was changed on an Expense that is already split, and the split hasn't been updated. */
@@ -345,7 +345,7 @@ class LogViewModel @Inject constructor(
             return
         }
         capture = found
-        val form = CaptureForm.prefill(found, captureDraftHandoff.take(id), captureRepository.titleFor(found))
+        val form = CaptureForm.prefill(found, captureDraftHandoff.take(id))
         updateDateState(dateState.prefill(form.date))
         selectedType = form.type
         selectedCategory = form.category
@@ -555,8 +555,7 @@ class LogViewModel @Inject constructor(
             accountId = selectedAccountId,
             fromAccountId = selectedFromAccountId,
             toAccountId = selectedToAccountId,
-            // Left empty, the Description is the bank's own text, as on the card.
-            description = description.trim().ifEmpty { capture.displayTitle() },
+            description = description.trim(),
             remarks = remarks,
             amount = parsedAmount,
             date = date,
@@ -565,7 +564,7 @@ class LogViewModel @Inject constructor(
         ) ?: run { errorMessage = "Select an account"; return }
         val accountNames = accounts.value.associate { it.id to it.accountName }
         viewModelScope.launch {
-            captureConfirmer.confirm(listOf(CaptureConfirmation(capture, edits, edits.description)), accountNames)
+            captureConfirmer.confirm(listOf(CaptureConfirmation(capture, edits, edits.description.ifEmpty { capture.displayTitle() })), accountNames)
             saveSuccess = true
         }
     }

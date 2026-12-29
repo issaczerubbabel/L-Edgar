@@ -13,7 +13,6 @@ class MerchantRuleLearnerTest {
 
     private fun applied(change: RuleChange, previous: MerchantRule?): MerchantRule? = when (change) {
         is RuleChange.Upsert -> change.rule
-        is RuleChange.Delete -> null
         RuleChange.None -> previous
     }
 
@@ -46,7 +45,7 @@ class MerchantRuleLearnerTest {
     }
 
     @Test
-    fun twoOverridesInARowDeleteALearnedRule() {
+    fun twoOverridesInARowEndALearnedRuleAndStartCountingTheNewCategory() {
         val learned = MerchantRule("SWIGGY", "DEBIT", "Food", "Expense", origin = MerchantRuleOrigin.LEARNED, hitCount = 5, updatedAt = 0)
 
         val first = confirm(learned, category = "Groceries")
@@ -55,7 +54,10 @@ class MerchantRuleLearnerTest {
         assertEquals(1, afterFirst.streak)
         assertEquals("Food", afterFirst.category)
 
-        assertEquals(RuleChange.Delete("SWIGGY", "DEBIT"), confirm(afterFirst, category = "Groceries"))
+        val ended = (confirm(afterFirst, category = "Groceries") as RuleChange.Upsert).rule
+        assertEquals("never matched", MerchantRuleOrigin.CANDIDATE, ended.origin)
+        assertEquals("Groceries", ended.category)
+        assertEquals(1, ended.streak)
     }
 
     @Test
@@ -89,6 +91,19 @@ class MerchantRuleLearnerTest {
             RuleChange.None,
             MerchantRuleLearner.onConfirmed(null, "", "DEBIT", "Expense", "Food", alwaysUse = true, now = 1)
         )
+    }
+
+    @Test
+    fun aNameSavedBeforeDescriptionsWereTypedIsKeptWhateverHappensToTheRule() {
+        fun named(origin: String, streak: Int = 0) =
+            MerchantRule("SWIGGY", "DEBIT", "Food", "Expense", origin = origin, streak = streak, updatedAt = 0, description = "Instamart")
+
+        listOf(
+            confirm(named(MerchantRuleOrigin.LEARNED)),
+            confirm(named(MerchantRuleOrigin.LEARNED, streak = 1), category = "Groceries"),
+            confirm(named(MerchantRuleOrigin.CANDIDATE), category = "Groceries"),
+            confirm(named(MerchantRuleOrigin.USER), alwaysUse = true)
+        ).forEach { assertEquals("Instamart", (it as RuleChange.Upsert).rule.description) }
     }
 
     private fun transfer(existing: MerchantRule?, toAccountId: Long = CUB) =
@@ -126,7 +141,9 @@ class MerchantRuleLearnerTest {
         assertEquals(1, afterFirst.streak)
         assertEquals("Expense", afterFirst.type)
 
-        assertEquals(RuleChange.Delete("CRED", "DEBIT"), transfer(afterFirst))
+        val ended = (transfer(afterFirst) as RuleChange.Upsert).rule
+        assertEquals(MerchantRuleOrigin.CANDIDATE, ended.origin)
+        assertEquals(CUB, ended.toAccountId)
     }
 
     @Test

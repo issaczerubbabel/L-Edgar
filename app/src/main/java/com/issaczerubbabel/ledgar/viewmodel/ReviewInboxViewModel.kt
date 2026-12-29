@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.issaczerubbabel.ledgar.capture.CaptureConfirmer
 import com.issaczerubbabel.ledgar.capture.CaptureDraftHandoff
-import com.issaczerubbabel.ledgar.capture.notify.CaptureNotifier
 import com.issaczerubbabel.ledgar.capture.pair.SplitRepaymentMatcher
 import com.issaczerubbabel.ledgar.data.local.entity.AccountRecord
 import com.issaczerubbabel.ledgar.data.local.entity.ExpenseRecord
@@ -41,7 +40,6 @@ class ReviewInboxViewModel @Inject constructor(
     private val captureRepository: CaptureRepository,
     private val confirmer: CaptureConfirmer,
     private val draftHandoff: CaptureDraftHandoff,
-    private val notifier: CaptureNotifier,
     private val undoableActions: UndoableActions,
     expenseRepository: ExpenseRepository,
     accountRepository: AccountRepository,
@@ -57,7 +55,6 @@ class ReviewInboxViewModel @Inject constructor(
 
     val rows: StateFlow<List<CaptureRowUi>> = combine(
         captureRepository.observePending(),
-        captureRepository.observeRenames(),
         edits,
         undoableActions.hiddenCaptureIds,
         // Worked out live: a capture picks up Ledger and split-repayment matches immediately.
@@ -66,7 +63,7 @@ class ReviewInboxViewModel @Inject constructor(
             combine(captureRepository.observePendingAlerts(), splitRepository.observeActiveSplits(), ::Pair),
             ::Pair
         )
-    ) { pending, renames, edited, hidden, (accountAndLedger, alertsAndSplits) ->
+    ) { pending, edited, hidden, (accountAndLedger, alertsAndSplits) ->
         val (accountList, ledger) = accountAndLedger
         val (alerts, activeSplits) = alertsAndSplits
         val knownAccountIds = accountList.map { it.id }.toSet()
@@ -75,7 +72,6 @@ class ReviewInboxViewModel @Inject constructor(
             CaptureRows.build(
                 capture = capture,
                 edit = edited[capture.id],
-                renames = renames,
                 knownAccountIds = knownAccountIds,
                 match = ledger.bestMatch(capture),
                 alerts = alerts[capture.id].orEmpty(),
@@ -128,7 +124,7 @@ class ReviewInboxViewModel @Inject constructor(
         .observeRecentPeople()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Past Descriptions by type, for the suggestions under a card's title field. */
+    /** Past Descriptions by type, for the suggestions under a card's Description field. */
     val descriptionUses: StateFlow<Map<String, List<DescriptionUse>>> = flow {
         emit(
             listOf(TransactionType.EXPENSE, TransactionType.INCOME)
@@ -150,7 +146,7 @@ class ReviewInboxViewModel @Inject constructor(
 
     fun setAccount(captureId: Long, accountId: Long) = edit(captureId) { it.copy(accountId = accountId) }
 
-    /** What the user typed as the title; blank means the bank's own text. */
+    /** What the user typed as the Description. */
     fun setDescription(captureId: Long, description: String) = edit(captureId) { it.copy(description = description) }
 
     /** Configures or clears a Transaction split on this Expense capture before Confirm. */
@@ -167,7 +163,7 @@ class ReviewInboxViewModel @Inject constructor(
                 type = row.type,
                 category = row.category.orEmpty(),
                 accountId = row.accountId ?: 0L,
-                description = row.title,
+                description = row.description.trim(),
                 alwaysUse = row.alwaysUse,
                 otherAccountId = row.otherAccountId,
                 splitDraft = row.splitDraft
@@ -219,7 +215,6 @@ class ReviewInboxViewModel @Inject constructor(
                     captureId = captureId,
                     paidAt = row.capture.txnTime
                 )
-                notifier.cancel(captureId)
                 edits.update { it - captureId }
             }
         )
@@ -233,7 +228,6 @@ class ReviewInboxViewModel @Inject constructor(
                 hiddenCaptureIds = setOf(captureId)
             ) {
                 captureRepository.dismiss(captureId)
-                notifier.cancel(captureId)
                 edits.update { it - captureId }
             }
         )

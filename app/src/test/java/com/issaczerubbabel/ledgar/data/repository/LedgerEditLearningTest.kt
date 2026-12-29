@@ -23,7 +23,6 @@ import com.issaczerubbabel.ledgar.util.TransactionType
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,8 +98,7 @@ class LedgerEditLearningTest {
     }
 
     /**
-     * A captured Transaction confirmed as Food from To review, keeping the bank's text: a rename
-     * would keep the rule, as a Candidate holding the name, once it loses its outcome.
+     * A captured Transaction confirmed as Food from To review.
      */
     private suspend fun confirmedSwiggy(amount: Double = 450.0): ExpenseRecord {
         val expenseId = captures.confirm(capture(amount).id, CaptureEdits(TransactionType.EXPENSE, "Food", hdfc, "SWIGGY"))!!
@@ -113,7 +111,7 @@ class LedgerEditLearningTest {
         ledger.update(db.expenseDao().getById(record.id)!!.copy(category = category))
 
     @Test
-    fun recategorisingACapturedTransactionTwiceDropsALearnedRuleAsTwoInboxOverridesWould() = runBlocking {
+    fun recategorisingACapturedTransactionTwiceEndsALearnedRuleAsTwoInboxOverridesWould() = runBlocking {
         learnedFoodRule()
         val swiggy = confirmedSwiggy()
         assertEquals(MerchantRuleOrigin.LEARNED, rule()!!.origin)
@@ -123,7 +121,8 @@ class LedgerEditLearningTest {
         assertEquals("Food", rule()!!.category)
 
         recategorise(swiggy, "Snacks")
-        assertNull("two overrides drop it", rule())
+        assertEquals("two overrides end it", MerchantRuleOrigin.CANDIDATE, rule()!!.origin)
+        assertEquals("Snacks", rule()!!.category)
         assertEquals("Snacks", db.expenseDao().getById(swiggy.id)!!.category)
         assertEquals(2, reguessed)
     }
@@ -148,7 +147,7 @@ class LedgerEditLearningTest {
 
         ledger.updateTransactionsCategoryByIds(listOf(first.id, second.id), "Groceries", TransactionType.EXPENSE)
 
-        assertNull(rule())
+        assertEquals("the learned rule is over", MerchantRuleOrigin.CANDIDATE, rule()!!.origin)
     }
 
     @Test
@@ -221,7 +220,7 @@ class LedgerEditLearningTest {
         ledger.update(db.expenseDao().getById(id)!!.copy(category = "Groceries"))
         ledger.update(db.expenseDao().getById(id)!!.copy(category = "Snacks"))
 
-        assertNull(rule())
+        assertEquals("the learned rule is over", MerchantRuleOrigin.CANDIDATE, rule()!!.origin)
     }
 
     private companion object {

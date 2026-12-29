@@ -212,12 +212,10 @@ class CategorizationPipelineTest {
         val history = List(5) { past("Transportation", "UBER") }
         assertEquals(7L, pipeline(transferRule).categorize(debit("Uber"), mapping, categoriesByType, predictor(history), at).transferAccountId)
 
-        // Moving money to "MOM" five times is no Category for her, though it still names the payment.
+        // Moving money to "MOM" five times is no Category for her.
         val transfers = List(5) { past("Transfer", "MOM", description = "Rent share", type = "Transfer") }
         val result = pipeline().categorize(debit("Mom"), mapping, categoriesByType + ("Expense" to categories + "Transfer"), predictor(transfers), at)
         assertNull(result.category)
-        val facts = CaptureFacts("MOM", "Transfer", 100.0, at)
-        assertEquals("Rent share", predictor(transfers).describe(facts, emptyList()).title)
     }
 
     // A saved rule only counts while its Category is one of the user's own (#158).

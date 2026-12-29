@@ -7,7 +7,6 @@ import android.util.Log
 import com.issaczerubbabel.ledgar.capture.CaptureIngestor
 import com.issaczerubbabel.ledgar.capture.CaptureSource
 import com.issaczerubbabel.ledgar.capture.IngestResult
-import com.issaczerubbabel.ledgar.capture.notify.CaptureNotifier
 import com.issaczerubbabel.ledgar.data.preferences.CapturePreferencesRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +25,6 @@ import javax.inject.Inject
 class BankNotificationListener : NotificationListenerService() {
 
     @Inject lateinit var ingestor: CaptureIngestor
-    @Inject lateinit var notifier: CaptureNotifier
     @Inject lateinit var preferences: CapturePreferencesRepository
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -89,13 +87,6 @@ class BankNotificationListener : NotificationListenerService() {
         // The notification's own post time, not "now": reading the shade again after a reconnect
         // must give the same alert the same time, or it would be captured a second time.
         val result = runCatching { ingestor.ingest(source, sender, text, sbn.postTime) }
-        // A payment notifies once: a merged Alert only when the merge first made it worth one (ADR-0012).
-        val notifyId = when (val ingested = result.getOrNull()) {
-            is IngestResult.Captured -> ingested.id.takeIf { ingested.shouldNotify }
-            is IngestResult.Merged -> ingested.id.takeIf { ingested.shouldNotify }
-            else -> null
-        }
-        notifyId?.let { runCatching { notifier.notify(it) } }
         Log.d(TAG, "${sbn.packageName}: " + result.fold({ describe(it) }, { "failed: ${it.javaClass.simpleName}" }))
     }
 

@@ -13,8 +13,6 @@ import com.issaczerubbabel.ledgar.capture.RoomCaptureHistorySource
 import com.issaczerubbabel.ledgar.capture.categorize.CategorizationPipeline
 import com.issaczerubbabel.ledgar.capture.categorize.ConfidenceBand
 import com.issaczerubbabel.ledgar.capture.categorize.KeywordDictionary
-import com.issaczerubbabel.ledgar.capture.notify.CaptureActionHandler
-import com.issaczerubbabel.ledgar.capture.notify.CaptureNotifier
 import com.issaczerubbabel.ledgar.capture.pair.LedgerMatchFinder
 import com.issaczerubbabel.ledgar.data.local.SheetSyncDatabase
 import com.issaczerubbabel.ledgar.data.local.entity.AccountAlias
@@ -102,14 +100,13 @@ class CaptureTransferSuggestionTest {
     /** To review's rows, as the screen's view model builds them. */
     private suspend fun rows(edits: Map<Long, CaptureRowEdit> = emptyMap()): List<CaptureRowUi> =
         CaptureInbox.withTransferSuggestions(
-            db.captureDao().getPendingSnapshot().map { CaptureRows.build(it, edits[it.id], emptyMap(), setOf(hdfc, cub, card)) }
+            db.captureDao().getPendingSnapshot().map { CaptureRows.build(it, edits[it.id], setOf(hdfc, cub, card)) }
         )
 
     private suspend fun status(c: CapturedTransaction) = db.captureDao().getById(c.id)!!.status
 
     private fun TestScope.confirmer(actions: UndoableActions) = CaptureConfirmer(
         repo, actions,
-        CaptureNotifier(ApplicationProvider.getApplicationContext(), db.captureDao(), db.accountDao(), repo),
         ReminderPreferences(ApplicationProvider.getApplicationContext())
     )
 
@@ -227,7 +224,7 @@ class CaptureTransferSuggestionTest {
         assertEquals(0.0, day.received, 0.0)
     }
 
-    // --- the notification ---
+    // --- a Transfer rule ---
 
     private val settings = object : CaptureSettingsSource {
         override suspend fun isEnabled() = true
@@ -250,49 +247,35 @@ class CaptureTransferSuggestionTest {
     )
 
     @Test
-    fun aHighTransferRuleWithAKnownAccountPostsTheNotification() = runBlocking {
+    fun aTransferRuleSuggestsTheTransferAtHigh() = runBlocking {
         transferRule(card)
 
         val result = ingestor().ingest(CaptureSource.NOTIFICATION, "HDFC Bank", credAlert, nowMillis = NOV_14_EVENING) as IngestResult.Captured
 
         assertEquals(ConfidenceBand.HIGH, result.band)
-        assertTrue(result.shouldNotify)
         val captured = db.captureDao().getById(result.id)!!
         assertEquals(TransactionType.TRANSFER, captured.suggestedType)
         assertEquals(card, captured.suggestedToAccountId)
     }
 
     @Test
-    fun aTransferRuleToTheCapturesOwnAccountOrAnUnknownAccountDoesNotNotify() = runBlocking {
-        transferRule(hdfc)
-        val own = ingestor().ingest(CaptureSource.NOTIFICATION, "HDFC Bank", credAlert, nowMillis = NOV_14_EVENING) as IngestResult.Captured
-        assertFalse(own.shouldNotify)
-
-        transferRule(card)
-        val unknownDigits = credAlert.replace("*1111", "*7777").replace("66353123456788", "66353123456789")
-        val unknown = ingestor().ingest(CaptureSource.NOTIFICATION, "HDFC Bank", unknownDigits, nowMillis = NOV_14_EVENING) as IngestResult.Captured
-        assertFalse("the capture's own Account isn't known", unknown.shouldNotify)
-    }
-
-    @Test
-    fun theNotificationsConfirmWritesTheTransferAndPairsItsOtherHalf() = runBlocking {
+    fun confirmingARulesTransferNeedsNoDescriptionAndPairsItsOtherHalf() = runBlocking {
         transferRule(card)
         db.accountAliasDao().upsert(AccountAlias("4444", card))
         val result = ingestor().ingest(CaptureSource.NOTIFICATION, "HDFC Bank", credAlert, nowMillis = NOV_14_EVENING) as IngestResult.Captured
         val captured = db.captureDao().getById(result.id)!!
         val cardCredit = capture("CREDIT", "4444", card, txnTime = captured.txnTime + hour)
-        val handler = CaptureActionHandler(db.captureDao(), repo, ReminderPreferences(ApplicationProvider.getApplicationContext()))
+        val row = rows().single { it.capture.id == result.id }
 
-        assertTrue(handler.confirm(result.id))
-
-        val expenseId = db.captureDao().getById(result.id)!!.confirmedExpenseId
+        val expenseId = repo.confirm(result.id, row.toEdits()!!)
         assertNotNull(expenseId)
         val transfer = db.expenseDao().getById(expenseId!!)!!
         assertEquals(TransactionType.TRANSFER, transfer.type)
         assertEquals(hdfc, transfer.fromAccountId)
         assertEquals(card, transfer.toAccountId)
         assertEquals(5_000.0, transfer.amount, 0.0)
-        assertEquals("the same pairing as the inbox", "PAIRED", status(cardCredit))
+        assertEquals("nothing is made up for it", "", transfer.description)
+        assertEquals("PAIRED", status(cardCredit))
         assertEquals(1, db.expenseDao().getAllRecordsSnapshot().size)
     }
 

@@ -1,6 +1,5 @@
 package com.issaczerubbabel.ledgar.capture
 
-import com.issaczerubbabel.ledgar.capture.notify.CaptureNotifier
 import com.issaczerubbabel.ledgar.capture.pair.TransferPairing
 import com.issaczerubbabel.ledgar.data.local.entity.CapturedTransaction
 import com.issaczerubbabel.ledgar.data.local.entity.ExpenseRecord
@@ -18,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** One capture the user chose to confirm, with what they settled on and the title it shows. */
+/** One capture the user chose to confirm, with what they settled on and the name the Undo snackbar gives it. */
 data class CaptureConfirmation(val capture: CapturedTransaction, val edits: CaptureEdits, val title: String)
 
 /**
@@ -30,7 +29,6 @@ data class CaptureConfirmation(val capture: CapturedTransaction, val edits: Capt
 class CaptureConfirmer @Inject constructor(
     private val captureRepository: CaptureRepository,
     private val undoableActions: UndoableActions,
-    private val notifier: CaptureNotifier,
     private val reminderPreferences: ReminderPreferences
 ) {
 
@@ -56,11 +54,8 @@ class CaptureConfirmer @Inject constructor(
                 var confirmedAny = false
                 items.forEach { item ->
                     if (captureRepository.confirm(item.capture.id, item.edits) != null) confirmedAny = true
-                    notifier.cancel(item.capture.id)
                     onFinal(item.capture.id)
                 }
-                // Only a capture that really was paired loses its notification.
-                pairedIds.forEach { id -> if (captureRepository.getById(id)?.status == "PAIRED") notifier.cancel(id) }
                 // A confirmed capture is something logged today, so the evening reminder stays quiet.
                 if (confirmedAny) reminderPreferences.markLoggedToday(LocalDate.now().toEpochDay())
             }
@@ -78,7 +73,6 @@ class CaptureConfirmer @Inject constructor(
                 hiddenCaptureIds = setOf(capture.id)
             ) {
                 captureRepository.link(capture.id, transaction.id)
-                notifier.cancel(capture.id)
                 onFinal(capture.id)
             }
         )

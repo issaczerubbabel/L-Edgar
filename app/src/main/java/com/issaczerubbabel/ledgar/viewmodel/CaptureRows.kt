@@ -2,16 +2,15 @@ package com.issaczerubbabel.ledgar.viewmodel
 
 import com.issaczerubbabel.ledgar.capture.CaptureTrace
 import com.issaczerubbabel.ledgar.capture.categorize.ConfidenceBand
-import com.issaczerubbabel.ledgar.capture.categorize.DescriptionGuesser
-import com.issaczerubbabel.ledgar.capture.notify.displayTitle
+import com.issaczerubbabel.ledgar.capture.displayTitle
 import com.issaczerubbabel.ledgar.capture.pair.SplitRepaymentMatch
 import com.issaczerubbabel.ledgar.capture.source.AlertSource
 import com.issaczerubbabel.ledgar.data.local.entity.CaptureAlert
 import com.issaczerubbabel.ledgar.data.local.entity.CapturedTransaction
 import com.issaczerubbabel.ledgar.data.local.entity.ExpenseRecord
-import com.issaczerubbabel.ledgar.data.local.entity.MerchantRuleKey
 import com.issaczerubbabel.ledgar.data.repository.CaptureEdits
 import com.issaczerubbabel.ledgar.split.SplitDraft
+import com.issaczerubbabel.ledgar.util.DescriptionRule
 import com.issaczerubbabel.ledgar.util.TransactionType
 
 /** One Alert as the card's Original text shows it: where it came from ("SMS from CUB", "Google Pay") and what it said. */
@@ -29,21 +28,12 @@ data class CaptureRowUi(
     val otherAccountId: Long? = null,
     val band: ConfidenceBand,
     val why: String?,
-    /**
-     * What Confirm saves as the Description: the user's edit, else the merchant's rename, else the
-     * Suggested description, else the bank's text.
-     */
+    /** The merchant or payee as the bank wrote it, else "Payment" or "Money received". Never the Description. */
     val title: String,
-    /** The title as the bank wrote it, before any rename. */
-    val bankTitle: String,
-    /** What the user has typed in the title field, if they've edited it. */
-    val descriptionDraft: String? = null,
+    /** What the user typed so far: their own words, blank until they do (ADR-0014). */
+    val description: String = "",
     val categoryPickedByUser: Boolean = false,
     val alwaysUse: Boolean = false,
-    /** The title is the Suggested description, not something the user or a rename chose. */
-    val titleIsGuess: Boolean = false,
-    /** Up to two other guessed Descriptions, shown as chips; tapping one replaces the title. */
-    val descriptionAlternatives: List<String> = emptyList(),
     /** The Account was guessed from the source app; no alias is saved until Confirm. */
     val accountIsGuess: Boolean = false,
     /**
@@ -72,17 +62,20 @@ data class CaptureRowUi(
     /** Merged from several Alerts, so Not the same payment can split it back. */
     val isMerged: Boolean get() = originals.size > 1
 
-    /** The merchant's name for "Always use": its rename or the bank's text, never a guessed Description. */
-    val merchantTitle: String get() = if (titleIsGuess) bankTitle else title
-
     val isIncome: Boolean get() = type == TransactionType.INCOME
     val isTransfer: Boolean get() = type == TransactionType.TRANSFER
 
     /** The bank's direction, which a Transfer never flips: a debit leaves the capture's Account. */
     val isDebit: Boolean get() = capture.direction != "CREDIT"
 
+    /** An Expense or Income without a Description the user typed can't be confirmed (ADR-0014). */
+    val needsDescription: Boolean get() = !isTransferSuggestion && DescriptionRule.isMissing(type, description)
+
+    /** How the Undo snackbar names it: what the user called it, else the merchant. */
+    val confirmedAs: String get() = description.trim().ifEmpty { title }
+
     val canConfirm: Boolean
-        get() = when {
+        get() = !needsDescription && when {
             transferPartner != null -> accountId != null && transferPartner.accountId != null && transferPartner.accountId != accountId
             isTransfer -> accountId != null && otherAccountId != null && otherAccountId != accountId
             else -> accountId != null && !category.isNullOrBlank()
@@ -100,8 +93,9 @@ data class CaptureRowUi(
     val isBulkCandidate: Boolean get() = band == ConfidenceBand.HIGH && isReady && !isTransferSuggestion
 
     /**
-     * To review's Ready filter: a Category (or a Transfer's other Account) and a real Account, not a
-     * guessed one, and no Transaction in the Ledger it may repeat. Everything else Needs a pick.
+     * To review's Ready filter: a Category and a typed Description (or a Transfer's other Account),
+     * a real Account, not a guessed one, and no Transaction in the Ledger it may repeat. Everything
+     * else Needs a pick.
      */
     val isReady: Boolean get() = canConfirm && !accountIsGuess && match == null && splitRepayment == null && transferPartner?.accountIsGuess != true
 
@@ -113,7 +107,7 @@ data class CaptureRowUi(
                 type = TransactionType.TRANSFER,
                 category = TransactionType.TRANSFER,
                 accountId = accountId ?: return null,
-                description = title,
+                description = description.trim(),
                 otherAccountId = credit.accountId,
                 pairCaptureId = credit.capture.id
             )
@@ -122,7 +116,7 @@ data class CaptureRowUi(
             type = type,
             category = if (isTransfer) TransactionType.TRANSFER else category.orEmpty(),
             accountId = accountId ?: return null,
-            description = title,
+            description = description.trim(),
             alwaysUse = alwaysUse,
             otherAccountId = otherAccountId.takeIf { isTransfer },
             splitDraft = splitDraft.takeIf { type == TransactionType.EXPENSE }
@@ -153,14 +147,11 @@ object CaptureRows {
      * other Account, or a guessed Account, that has since been deleted.
      *
      * A field the user touched ([edit]) keeps their value however often the capture is guessed
-     * again; every other field shows the latest guess. The merchant's rename wins over the
-     * Suggested description until the merchant has had different Descriptions
-     * ([CaptureTrace.guessWinsOver]).
+     * again; every other field shows the latest guess. The Description has none: it starts blank.
      */
     fun build(
         capture: CapturedTransaction,
         edit: CaptureRowEdit?,
-        renames: Map<MerchantRuleKey, String>,
         knownAccountIds: Set<Long>,
         why: String? = CaptureTrace.parse(capture.traceJson).whyText,
         match: ExpenseRecord? = null,
@@ -179,10 +170,6 @@ object CaptureRows {
         val otherAccountId = if (isTransfer) edit?.otherAccountId ?: suggestedOther.takeIf { onSuggestedType } else null
         val pickedByUser = edit?.category != null || edit?.otherAccountId != null
         val hasSuggestion = onSuggestedType && (capture.suggestedCategory != null || suggestedOther != null)
-        val rename = trace.renameOf(capture.merchantNorm) { renames[MerchantRuleKey(it, capture.direction)] }
-        val bankTitle = capture.displayTitle()
-        // A cleared field means the bank's own text, which also forgets an earlier rename.
-        val title = edit?.description?.trim()?.ifEmpty { bankTitle } ?: capture.displayTitle(trace.titleBeforeBankText(rename))
         val guessedAccount = trace.guessedAccountId
             ?.takeIf { edit?.accountId == null && capture.accountId == null && it in knownAccountIds }
         return CaptureRowUi(
@@ -197,16 +184,10 @@ object CaptureRows {
                 else -> ConfidenceBand.of(capture.confidence, hasSuggestion)
             },
             why = why.takeIf { onSuggestedType },
-            title = title,
-            bankTitle = bankTitle,
-            descriptionDraft = edit?.description,
+            title = capture.displayTitle(),
+            description = edit?.description.orEmpty(),
             categoryPickedByUser = pickedByUser,
             alwaysUse = edit?.alwaysUse ?: false,
-            titleIsGuess = edit?.description == null && trace.guessWinsOver(rename),
-            descriptionAlternatives = (trace.descriptionGuesses + listOfNotNull(rename))
-                .distinctBy { it.lowercase() }
-                .filterNot { it.equals(title, ignoreCase = true) }
-                .take(DescriptionGuesser.MAX_ALTERNATIVES),
             accountIsGuess = guessedAccount != null,
             match = match,
             originals = alerts.map { OriginalText(AlertSource.of(it.source, it.sender).label, it.rawText) }

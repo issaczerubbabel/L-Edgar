@@ -8,8 +8,7 @@ import com.issaczerubbabel.ledgar.util.TransactionType
  * pass; the Naive Bayes counts are trained once, on first use, and reused for every capture.
  * [categoriesByType] holds the user's own Categories per type, so nothing is ever invented.
  *
- * Only Expenses and Income predict a Category; Transfers in [history] feed the Suggested
- * description only, since a Transfer has no Category.
+ * Only Expenses and Income predict a Category: a Transfer in [history] has none.
  */
 class HistoryPredictor(
     val history: List<PastTransaction>,
@@ -26,9 +25,6 @@ class HistoryPredictor(
         if (valid.isEmpty()) return null
         return HistoryMatch.match(facts, rename, categoryHistory, valid) ?: naiveBayes.categorize(facts, valid)
     }
-
-    fun describe(facts: CaptureFacts, ignore: Collection<String>): DescriptionGuess =
-        DescriptionGuesser.guess(facts, history, ignore)
 
     companion object {
         val EMPTY = HistoryPredictor(emptyList(), emptyMap())

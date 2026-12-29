@@ -34,7 +34,8 @@ class CaptureInboxTest {
         match: ExpenseRecord? = null,
         type: String = if (direction == "CREDIT") TransactionType.INCOME else TransactionType.EXPENSE,
         otherAccountId: Long? = null,
-        title: String = "Lunch"
+        title: String = "CANTEEN",
+        description: String = if (type == TransactionType.TRANSFER) "" else "Lunch"
     ): CaptureRowUi {
         val capture = CapturedTransaction(
             id = nextId++, sources = "NOTIF", sender = "HDFC Bank", rawText = "", rawHash = "h$nextId",
@@ -42,7 +43,7 @@ class CaptureInboxTest {
         )
         return CaptureRowUi(
             capture = capture, type = type, category = category, accountId = accountId, otherAccountId = otherAccountId,
-            band = band, why = null, title = title, bankTitle = title, accountIsGuess = accountIsGuess, match = match
+            band = band, why = null, title = title, description = description, accountIsGuess = accountIsGuess, match = match
         )
     }
 
@@ -192,6 +193,19 @@ class CaptureInboxTest {
         assertEquals("Lunch", confirmations.single().title)
     }
 
+    @Test
+    fun aRowWithoutADescriptionIsNeverReadyNorInTheBulkSheet() {
+        val described = row(at("2026-11-12", 9), band = ConfidenceBand.HIGH)
+        val blank = row(at("2026-11-12", 10), band = ConfidenceBand.HIGH, description = " ")
+        val transfer = row(at("2026-11-12", 11), type = TransactionType.TRANSFER, category = null, otherAccountId = CUB, band = ConfidenceBand.HIGH)
+        val rows = listOf(described, blank, transfer)
+
+        assertFalse(blank.canConfirm)
+        assertNull(blank.toEdits())
+        assertEquals(listOf(described, transfer), rows.filter { it.isReady })
+        assertEquals(listOf(described, transfer), CaptureInbox.bulkSheet(rows).map { it.row })
+    }
+
     // --- one expanded row ---
 
     @Test
@@ -211,25 +225,25 @@ class CaptureInboxTest {
     fun aCompactRowReadsAsOneSentence() {
         val lunch = row(at("2026-11-12", 13), amount = 80.0)
 
-        assertEquals("Lunch, ₹80, Food, HDFC, check, 12 November", CaptureInbox.spokenLabel(lunch, "HDFC", null, zone))
+        assertEquals("CANTEEN, ₹80, Lunch, Food, HDFC, check, 12 November", CaptureInbox.spokenLabel(lunch, "HDFC", null, zone))
     }
 
     @Test
     fun theSentenceSaysWhatsMissingGuessedOrPossiblyLogged() {
-        val missing = row(at("2026-11-12", 13), amount = 80.0, category = null, accountId = null, band = ConfidenceBand.LOW)
+        val missing = row(at("2026-11-12", 13), amount = 80.0, category = null, accountId = null, band = ConfidenceBand.LOW, description = "")
         assertEquals(
-            "Lunch, ₹80, needs a category, needs an account, low confidence, 12 November",
+            "CANTEEN, ₹80, needs a description, needs a category, needs an account, low confidence, 12 November",
             CaptureInbox.spokenLabel(missing, null, null, zone)
         )
 
         val guessed = row(at("2026-11-12", 13), amount = 80.0, accountIsGuess = true, match = logged, band = ConfidenceBand.HIGH)
         assertEquals(
-            "Lunch, ₹80, Food, suggested account HDFC, high confidence, possibly already logged, 12 November",
+            "CANTEEN, ₹80, Lunch, Food, suggested account HDFC, high confidence, possibly already logged, 12 November",
             CaptureInbox.spokenLabel(guessed, "HDFC", null, zone)
         )
 
-        val salary = row(at("2026-11-12", 9), amount = 5_000.0, direction = "CREDIT", category = "Salary", title = "ACME")
-        assertEquals("ACME, ₹5,000 received, Salary, HDFC, check, 12 November", CaptureInbox.spokenLabel(salary, "HDFC", null, zone))
+        val salary = row(at("2026-11-12", 9), amount = 5_000.0, direction = "CREDIT", category = "Salary", title = "ACME", description = "December pay")
+        assertEquals("ACME, ₹5,000 received, December pay, Salary, HDFC, check, 12 November", CaptureInbox.spokenLabel(salary, "HDFC", null, zone))
 
         val transfer = row(at("2026-11-12", 9), type = TransactionType.TRANSFER, category = null, otherAccountId = CUB, title = "CUB")
         assertEquals("CUB, ₹100, Transfer to CUB Savings, HDFC, check, 12 November", CaptureInbox.spokenLabel(transfer, "HDFC", "CUB Savings", zone))

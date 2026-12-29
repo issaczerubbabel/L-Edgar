@@ -3,7 +3,6 @@ package com.issaczerubbabel.ledgar.viewmodel
 import com.issaczerubbabel.ledgar.capture.categorize.ConfidenceBand
 import com.issaczerubbabel.ledgar.data.local.entity.CaptureAlert
 import com.issaczerubbabel.ledgar.data.local.entity.CapturedTransaction
-import com.issaczerubbabel.ledgar.data.local.entity.MerchantRuleKey
 import com.issaczerubbabel.ledgar.data.repository.CaptureEdits
 import com.issaczerubbabel.ledgar.util.TransactionType
 import org.junit.Assert.assertEquals
@@ -33,8 +32,8 @@ class CaptureRowsTest {
         suggestedToAccountId = suggestedToAccountId, confidence = confidence
     )
 
-    private fun row(capture: CapturedTransaction, edit: CaptureRowEdit? = null, renames: Map<MerchantRuleKey, String> = emptyMap()) =
-        CaptureRows.build(capture, edit, renames, accounts, why = "R7 · Keyword")
+    private fun row(capture: CapturedTransaction, edit: CaptureRowEdit? = null) =
+        CaptureRows.build(capture, edit, accounts, why = "R7 · Keyword")
 
     @Test
     fun switchingToTransferAsksForTheOtherAccountInsteadOfACategory() {
@@ -50,7 +49,7 @@ class CaptureRowsTest {
         val picked = row(capture(), switched.copy(otherAccountId = CUB))
         assertTrue(picked.canConfirm)
         assertEquals(
-            CaptureEdits(TransactionType.TRANSFER, TransactionType.TRANSFER, HDFC, "CRED CLUB", otherAccountId = CUB),
+            CaptureEdits(TransactionType.TRANSFER, TransactionType.TRANSFER, HDFC, "", otherAccountId = CUB),
             picked.toEdits()
         )
     }
@@ -91,38 +90,30 @@ class CaptureRowsTest {
     }
 
     @Test
-    fun aRenameBelongsToTheMerchantsDirection() {
-        val renames = mapOf(MerchantRuleKey("CRED CLUB", "CREDIT") to "CRED cashback")
-
-        assertEquals("CRED CLUB", row(capture(), renames = renames).title)
-        assertEquals("CRED cashback", row(capture(direction = "CREDIT"), renames = renames).title)
-    }
-
-    @Test
     fun editPrefillsTheFormFromTheCardWithTheCapturesAccountOnTheBanksSide() {
         val draft = CaptureEdits(TransactionType.TRANSFER, TransactionType.TRANSFER, HDFC, "Card bill", otherAccountId = CUB)
 
-        val debit = CaptureForm.prefill(capture(), draft, "CRED CLUB", ZoneOffset.UTC)
+        val debit = CaptureForm.prefill(capture(), draft, ZoneOffset.UTC)
         assertEquals(TransactionType.TRANSFER, debit.type)
         assertEquals(HDFC, debit.fromAccountId)
         assertEquals(CUB, debit.toAccountId)
         assertEquals("Card bill", debit.description)
 
-        val credit = CaptureForm.prefill(capture(direction = "CREDIT"), draft, "CRED CLUB", ZoneOffset.UTC)
+        val credit = CaptureForm.prefill(capture(direction = "CREDIT"), draft, ZoneOffset.UTC)
         assertEquals(CUB, credit.fromAccountId)
         assertEquals(HDFC, credit.toAccountId)
     }
 
     @Test
     fun withoutADraftTheFormStartsFromTheCapture() {
-        val form = CaptureForm.prefill(capture(), draft = null, title = "CRED CLUB", zone = ZoneOffset.UTC)
+        val form = CaptureForm.prefill(capture(), draft = null, zone = ZoneOffset.UTC)
 
         assertEquals(TransactionType.EXPENSE, form.type)
         assertEquals("Bills", form.category)
         assertEquals(HDFC, form.accountId)
         assertEquals(5_000.0, form.amount, 0.0)
         assertEquals(LocalDate.of(2025, 10, 9), form.date)
-        assertEquals("CRED CLUB", form.description)
+        assertEquals("the Description is left to the user", "", form.description)
         assertFalse(form.alwaysUse)
     }
 
@@ -165,7 +156,7 @@ class CaptureRowsTest {
     @Test
     fun aReguessThatFlipsTheTypeKeepsACategoryTheUserPicked() {
         val waiting = capture(suggestedCategory = null)
-        val picked = CaptureRows.pickCategory(CaptureRowEdit(), row(waiting).type, "Food")
+        val picked = CaptureRows.pickCategory(CaptureRowEdit(description = "Card bill"), row(waiting).type, "Food")
 
         // A 3rd Transfer Confirm makes the merchant's rule a learned Transfer and re-guesses this one.
         val reguessed = waiting.copy(suggestedType = TransactionType.TRANSFER, suggestedCategory = null, suggestedToAccountId = CUB)
@@ -198,7 +189,7 @@ class CaptureRowsTest {
             CaptureAlert(id = 2, captureId = 1, source = "NOTIF", sender = "Google Pay", rawText = "app text", rawHash = "b", capturedAt = T0 + 1)
         )
 
-        val merged = CaptureRows.build(capture(), null, emptyMap(), accounts, alerts = alerts)
+        val merged = CaptureRows.build(capture(), null, accounts, alerts = alerts)
 
         assertEquals(listOf(OriginalText("SMS from CUB", "bank text"), OriginalText("Google Pay", "app text")), merged.originals)
         assertTrue(merged.isMerged)
