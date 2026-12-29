@@ -15,6 +15,7 @@ which is also what the app shows under More > Changelog. Developer notes appear 
 ### Changed
 
 - Add Transaction and Quick Add: a new Expense or Income needs a Description, asked for when you save
+- Descriptions you've used before are suggested only once you start typing
 
 ### Developer
 

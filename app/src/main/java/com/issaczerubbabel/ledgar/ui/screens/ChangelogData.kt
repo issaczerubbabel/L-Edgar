@@ -22,7 +22,8 @@ val changelogReleases: List<ChangelogRelease> = listOf(
             "Quick Add: a Description, so a quick spend says what it was"
         ),
         changed = listOf(
-            "Add Transaction and Quick Add: a new Expense or Income needs a Description, asked for when you save"
+            "Add Transaction and Quick Add: a new Expense or Income needs a Description, asked for when you save",
+            "Descriptions you've used before are suggested only once you start typing"
         ),
         developer = listOf(
             "Evening log design: Evening log, Description and Remarks in the glossary, and ADR-0014 (Descriptions are typed)",
