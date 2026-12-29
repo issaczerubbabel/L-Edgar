@@ -17,12 +17,13 @@ import javax.inject.Singleton
 
 private val Context.reminderDataStore: DataStore<Preferences> by preferencesDataStore(name = "reminder_prefs")
 
-/** 9:00 PM, as minutes since midnight. */
-const val DEFAULT_REMINDER_MINUTE_OF_DAY = 21 * 60
+/** 9:30 PM, as minutes since midnight. */
+const val DEFAULT_REMINDER_MINUTE_OF_DAY = 21 * 60 + 30
 
 /**
- * Device-local state for the daily "anything to log today?" reminder: whether it's on, what time
- * it fires, and the last day the user actually logged something. Never synced to the Sheet.
+ * Device-local state for the Evening log's prompt, which took over the Daily reminder's settings:
+ * whether it's on, what time it asks, whether it is still open, and the last day the user actually
+ * logged something. Never synced to the Sheet.
  */
 @Singleton
 class ReminderPreferences @Inject constructor(
@@ -30,6 +31,8 @@ class ReminderPreferences @Inject constructor(
 ) {
     private val REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
     private val REMINDER_MINUTE_OF_DAY = intPreferencesKey("daily_reminder_minute_of_day")
+    private val PROMPT_OPEN = booleanPreferencesKey("evening_log_open")
+    private val ALARM_DUE_AT = longPreferencesKey("evening_log_alarm_due_at")
     private val LAST_LOGGED_EPOCH_DAY = longPreferencesKey("last_logged_epoch_day")
 
     val reminderEnabled: Flow<Boolean> = context.reminderDataStore.data
@@ -38,16 +41,37 @@ class ReminderPreferences @Inject constructor(
     val reminderMinuteOfDay: Flow<Int> = context.reminderDataStore.data
         .map { prefs -> prefs[REMINDER_MINUTE_OF_DAY] ?: DEFAULT_REMINDER_MINUTE_OF_DAY }
 
+    /** The prompt was shown and payments have waited since, over midnight and restarts too. */
+    val promptOpen: Flow<Boolean> = context.reminderDataStore.data
+        .map { prefs -> prefs[PROMPT_OPEN] ?: false }
+
+    suspend fun setPromptOpen(open: Boolean) {
+        context.reminderDataStore.edit { prefs -> prefs[PROMPT_OPEN] = open }
+    }
+
+    /** When the next alarm is due, in epoch millis, so one Android held back or the phone slept through is caught up. */
+    val alarmDueAt: Flow<Long?> = context.reminderDataStore.data
+        .map { prefs -> prefs[ALARM_DUE_AT] }
+
+    suspend fun setAlarmDueAt(epochMillis: Long) {
+        context.reminderDataStore.edit { prefs -> prefs[ALARM_DUE_AT] = epochMillis }
+    }
+
     val lastLoggedEpochDay: Flow<Long?> = context.reminderDataStore.data
         .map { prefs -> prefs[LAST_LOGGED_EPOCH_DAY] }
 
     suspend fun setReminderEnabled(enabled: Boolean) {
-        context.reminderDataStore.edit { prefs -> prefs[REMINDER_ENABLED] = enabled }
+        context.reminderDataStore.edit { prefs ->
+            prefs[REMINDER_ENABLED] = enabled
+            prefs.remove(ALARM_DUE_AT)
+        }
     }
 
     suspend fun setReminderMinuteOfDay(minuteOfDay: Int) {
         context.reminderDataStore.edit { prefs ->
             prefs[REMINDER_MINUTE_OF_DAY] = minuteOfDay.coerceIn(0, 23 * 60 + 59)
+            // The old time's alarm is no longer owed.
+            prefs.remove(ALARM_DUE_AT)
         }
     }
 

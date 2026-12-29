@@ -11,11 +11,13 @@ which is also what the app shows under More > Changelog. Developer notes appear 
 ### Added
 
 - Evening log: describe the day's payments one at a time in a small sheet, without opening the app
+- Evening log: asks at 9:30 PM, hourly until midnight, and stays until every payment is described
 - Evening log: settles Transfers, payments you've already logged and Split repayments, and adds a missing one
 - Quick Add: a Description, so a quick spend says what it was
 
 ### Changed
 
+- Daily reminder: becomes the Evening log. Your time and on/off choice stay, and it shows no amounts
 - Add Transaction and Quick Add: a new Expense or Income needs a Description, asked for when you save
 - Descriptions you've used before are suggested only once you start typing
 - Auto-capture: a captured payment waits for your own Description, instead of a guess or the merchant's name
@@ -31,6 +33,7 @@ which is also what the app shows under More > Changelog. Developer notes appear 
 - CaptureLinkTest: dates its captures today, so two tests stop failing once a fixed date is 35 days old
 - Auto-capture: DescriptionGuesser, merchant renames and CaptureNotifier removed; DescriptionRule guards Confirm (#206)
 - Evening log sheet: pure EveningLog rules, tested, on To review's view model and rows (#207, #208)
+- Evening log prompt: pure EveningPrompt run by EveningPrompter; replaces ReminderRules and the reminder package (#209)
 
 ## [1.9.0] - 2026-12-07
 

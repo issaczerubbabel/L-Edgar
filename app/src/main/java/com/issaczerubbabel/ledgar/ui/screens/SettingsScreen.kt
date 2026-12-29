@@ -419,7 +419,7 @@ fun SettingsScreen(
             SettingsSectionHeader("Reminders")
 
             SettingsListItem(
-                title = "Daily reminder",
+                title = "Evening log",
                 icon = Icons.Filled.Notifications
             ) {
                 Switch(
@@ -430,7 +430,7 @@ fun SettingsScreen(
 
             if (reminderEnabled) {
                 SettingsListItem(
-                    title = "Remind at",
+                    title = "Ask at",
                     icon = Icons.Filled.Schedule,
                     onClick = { showReminderTimePicker = true }
                 ) {
@@ -766,7 +766,7 @@ private fun ReminderTimePickerDialog(
 }
 
 /** Formats [minuteOfDay] using the device's 12/24h setting, same as a system clock would. */
-private fun formatReminderTime(context: Context, minuteOfDay: Int): String {
+internal fun formatReminderTime(context: Context, minuteOfDay: Int): String {
     val calendar = java.util.Calendar.getInstance().apply {
         set(java.util.Calendar.HOUR_OF_DAY, minuteOfDay / 60)
         set(java.util.Calendar.MINUTE, minuteOfDay % 60)

@@ -6,7 +6,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.issaczerubbabel.ledgar.data.repository.RecurringRepository
 import com.issaczerubbabel.ledgar.sync.SyncScheduler
-import com.issaczerubbabel.ledgar.reminder.DailyReminderScheduler
+import com.issaczerubbabel.ledgar.eveninglog.EveningPrompter
 import com.issaczerubbabel.ledgar.sync.SyncTriggers
 import com.issaczerubbabel.ledgar.util.SystemCurrentDate
 import dagger.hilt.android.HiltAndroidApp
@@ -32,7 +32,7 @@ class SheetSyncApp : Application(), Configuration.Provider {
     lateinit var recurringRepository: RecurringRepository
 
     @Inject
-    lateinit var reminderScheduler: DailyReminderScheduler
+    lateinit var eveningPrompter: EveningPrompter
 
     @Inject
     lateinit var currentDate: SystemCurrentDate
@@ -50,10 +50,9 @@ class SheetSyncApp : Application(), Configuration.Provider {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             recurringRepository.materializeDue()
         }
-        // Re-arms the alarm if the preference says on but nothing is scheduled yet (a fresh
-        // install restoring device backup data, for instance). A no-op the rest of the time:
-        // AlarmManager alarms otherwise survive the app's own process restarting.
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { reminderScheduler.reschedule() }
+        // Also re-arms its alarm if the setting says on but nothing is scheduled yet, on a fresh
+        // install restoring device backup data, for instance.
+        eveningPrompter.start()
         // The notification that confirmed a capture without a Description is gone (ADR-0014).
         // Deleting its channel also clears one an older version left showing.
         NotificationManagerCompat.from(this).deleteNotificationChannel(OLD_CAPTURE_CHANNEL_ID)
