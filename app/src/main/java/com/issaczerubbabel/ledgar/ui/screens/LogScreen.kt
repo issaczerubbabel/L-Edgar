@@ -4,17 +4,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.style.TextOverflow
 import com.issaczerubbabel.ledgar.viewmodel.RepeatEditMode
 import androidx.activity.compose.BackHandler
@@ -36,14 +26,15 @@ import com.issaczerubbabel.ledgar.ui.components.AmountDisplay
 import com.issaczerubbabel.ledgar.ui.components.BucketPreviewSlot
 import com.issaczerubbabel.ledgar.ui.components.ChipRow
 import com.issaczerubbabel.ledgar.ui.components.ChipSpec
+import com.issaczerubbabel.ledgar.ui.components.NoteSheet
 import com.issaczerubbabel.ledgar.ui.components.NumericKeypad
 import com.issaczerubbabel.ledgar.ui.components.OptionPickerSheet
 import com.issaczerubbabel.ledgar.ui.components.PickerOption
 import com.issaczerubbabel.ledgar.ui.components.SingleDatePickerDialog
 import com.issaczerubbabel.ledgar.ui.components.SplitEditorSheet
+import com.issaczerubbabel.ledgar.ui.components.descriptionChipLabel
 import com.issaczerubbabel.ledgar.split.SplitMath
 import com.issaczerubbabel.ledgar.util.formatRupeesExact
-import com.issaczerubbabel.ledgar.util.DescriptionSuggestion
 import com.issaczerubbabel.ledgar.util.RecurrenceCalculator
 import com.issaczerubbabel.ledgar.util.RecurrenceFrequency
 import com.issaczerubbabel.ledgar.util.TransactionType
@@ -60,7 +51,8 @@ import java.time.format.DateTimeFormatter
 private sealed interface LogSheet {
     data object Category : LogSheet
     data class Account(val target: AccountTarget) : LogSheet
-    data object Note : LogSheet
+    /** [saveAfter]: opened by Save because the Description is missing, so its button saves. */
+    data class Note(val saveAfter: Boolean = false) : LogSheet
     data object Repeat : LogSheet
     data object Split : LogSheet
 }
@@ -110,6 +102,14 @@ fun LogScreen(
         if (vm.openSplitEditor) {
             activeSheet = LogSheet.Split
             vm.onSplitEditorOpened()
+        }
+    }
+
+    // Save without the Description it needs: ask for it, and save from there.
+    LaunchedEffect(vm.askForDescription) {
+        if (vm.askForDescription) {
+            activeSheet = LogSheet.Note(saveAfter = true)
+            vm.onAskedForDescription()
         }
     }
 
@@ -293,6 +293,9 @@ fun LogScreen(
                         },
                         ChipSpec(accountName ?: "Account", accountName != null) {
                             activeSheet = LogSheet.Account(AccountTarget.Account)
+                        },
+                        ChipSpec(descriptionChipLabel(vm.description), vm.description.isNotBlank()) {
+                            activeSheet = LogSheet.Note()
                         }
                     )
                 },
@@ -312,9 +315,12 @@ fun LogScreen(
                             if (activeRule != null) onOpenRepeatRule(activeRule.id) else activeSheet = LogSheet.Repeat
                         }
                     } else null,
-                    ChipSpec(if (hasNote) "Note added" else "+ Note", hasNote) {
-                        activeSheet = LogSheet.Note
-                    }
+                    // An Expense or Income has its Description chip, which opens the same sheet.
+                    if (isTransfer || isAdjustment) {
+                        ChipSpec(if (hasNote) "Note added" else "+ Note", hasNote) {
+                            activeSheet = LogSheet.Note()
+                        }
+                    } else null
                 )
             )
 
@@ -395,7 +401,7 @@ fun LogScreen(
             )
         }
 
-        LogSheet.Note -> NoteSheet(
+        is LogSheet.Note -> NoteSheet(
             description = vm.description,
             remarks = vm.remarks,
             suggestions = descriptionSuggestions,
@@ -403,7 +409,8 @@ fun LogScreen(
             onPickSuggestion = vm::applySuggestion,
             onDescriptionChange = { vm.description = it },
             onRemarksChange = { vm.remarks = it },
-            onDismiss = { activeSheet = null }
+            onDismiss = { activeSheet = null },
+            onSave = if (sheet.saveAfter) vm::save else null
         )
 
         LogSheet.Repeat -> OptionPickerSheet(
@@ -565,89 +572,6 @@ private fun TypeRow(selectedType: String, onSelect: (String) -> Unit) {
                 onClick = { onSelect(label) },
                 label = { Text(label) }
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun NoteSheet(
-    description: String,
-    remarks: String,
-    suggestions: List<DescriptionSuggestion>,
-    accountNames: Map<Long, String>,
-    onPickSuggestion: (DescriptionSuggestion) -> String?,
-    onDescriptionChange: (String) -> Unit,
-    onRemarksChange: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // What the last picked suggestion filled, read out by TalkBack and shown under the chips.
-    var filledNote by remember { mutableStateOf<String?>(null) }
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    // Held here so a picked suggestion puts the cursor after the text, not where the typing stopped.
-    var descriptionField by remember { mutableStateOf(TextFieldValue(description, TextRange(description.length))) }
-    LaunchedEffect(description) {
-        if (description != descriptionField.text) descriptionField = TextFieldValue(description, TextRange(description.length))
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Note", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = descriptionField,
-                onValueChange = {
-                    descriptionField = it
-                    onDescriptionChange(it.text)
-                },
-                label = { Text("Description") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester)
-            )
-            if (suggestions.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(suggestions, key = { it.description.lowercase() }) { suggestion ->
-                        val label = listOfNotNull(suggestion.description, suggestion.category).joinToString(" · ")
-                        val spoken = listOfNotNull(suggestion.description, suggestion.category, suggestion.accountId?.let { accountNames[it] })
-                            .joinToString(", ", prefix = "Use ")
-                        SuggestionChip(
-                            onClick = { filledNote = onPickSuggestion(suggestion) },
-                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .semantics(mergeDescendants = true) { contentDescription = spoken }
-                        )
-                    }
-                }
-            }
-            filledNote?.let { note ->
-                Text(
-                    note,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
-            OutlinedTextField(
-                value = remarks,
-                onValueChange = onRemarksChange,
-                label = { Text("Remarks (optional)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text("Done")
-            }
         }
     }
 }

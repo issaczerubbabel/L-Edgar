@@ -37,9 +37,11 @@ import com.issaczerubbabel.ledgar.ui.components.AmountDisplay
 import com.issaczerubbabel.ledgar.ui.components.BucketPreviewSlot
 import com.issaczerubbabel.ledgar.ui.components.ChipRow
 import com.issaczerubbabel.ledgar.ui.components.ChipSpec
+import com.issaczerubbabel.ledgar.ui.components.NoteSheet
 import com.issaczerubbabel.ledgar.ui.components.NumericKeypad
 import com.issaczerubbabel.ledgar.ui.components.OptionPickerSheet
 import com.issaczerubbabel.ledgar.ui.components.PickerOption
+import com.issaczerubbabel.ledgar.ui.components.descriptionChipLabel
 import com.issaczerubbabel.ledgar.ui.theme.SheetSyncTheme
 import com.issaczerubbabel.ledgar.util.TransactionType
 import com.issaczerubbabel.ledgar.util.KeypadAction
@@ -83,10 +85,21 @@ private fun QuickLogSheet(
     val snackbarHostState = remember { SnackbarHostState() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showCategoryPicker by remember { mutableStateOf(false) }
+    var showDescription by remember { mutableStateOf(false) }
+    // Save was tapped without a Description: the sheet asking for it saves too.
+    var saveAfterDescription by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         vm.saveSuccess.collect {
             closeQuickLog(context)
+        }
+    }
+
+    LaunchedEffect(vm.askForDescription) {
+        if (vm.askForDescription) {
+            saveAfterDescription = true
+            showDescription = true
+            vm.onAskedForDescription()
         }
     }
 
@@ -125,6 +138,10 @@ private fun QuickLogSheet(
                     primaryChips = listOf(
                         ChipSpec(vm.selectedCategory.ifBlank { "Category" }, vm.selectedCategory.isNotBlank()) {
                             showCategoryPicker = true
+                        },
+                        ChipSpec(descriptionChipLabel(vm.description), vm.description.isNotBlank()) {
+                            saveAfterDescription = false
+                            showDescription = true
                         }
                     ),
                     swapKey = TransactionType.EXPENSE
@@ -152,6 +169,15 @@ private fun QuickLogSheet(
                 modifier = Modifier.align(Alignment.TopCenter)
             )
         }
+    }
+
+    if (showDescription) {
+        NoteSheet(
+            description = vm.description,
+            onDescriptionChange = { vm.description = it },
+            onDismiss = { showDescription = false },
+            onSave = if (saveAfterDescription) vm::save else null
+        )
     }
 
     if (showCategoryPicker) {

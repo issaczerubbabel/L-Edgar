@@ -14,6 +14,7 @@ import com.issaczerubbabel.ledgar.data.preferences.ReminderPreferences
 import com.issaczerubbabel.ledgar.data.repository.DropdownOptionRepository
 import com.issaczerubbabel.ledgar.data.repository.ExpenseRepository
 import com.issaczerubbabel.ledgar.util.CurrentDate
+import com.issaczerubbabel.ledgar.util.DescriptionRule
 import com.issaczerubbabel.ledgar.util.KeypadAction
 import com.issaczerubbabel.ledgar.util.TransactionType
 import com.issaczerubbabel.ledgar.util.amountValue
@@ -49,6 +50,11 @@ class QuickLogViewModel @Inject constructor(
 
     var amount by mutableStateOf("")
     var selectedCategory by mutableStateOf("")
+    var description by mutableStateOf("")
+
+    /** Set by [save] when the Description is missing; the sheet asks for it and saves from there. */
+    var askForDescription by mutableStateOf(false)
+        private set
     var errorMessage by mutableStateOf<String?>(null)
 
     private val _saveSuccess = MutableSharedFlow<Unit>(replay = 0)
@@ -66,6 +72,11 @@ class QuickLogViewModel @Inject constructor(
             errorMessage = "Select a category"
             return
         }
+        // Last, so the sheet that asks for it can save straight away.
+        if (DescriptionRule.isMissing(TransactionType.EXPENSE, description)) {
+            askForDescription = true
+            return
+        }
 
         // Read at Save, never kept from when Quick Add opened.
         val date = currentDate.now()
@@ -76,7 +87,7 @@ class QuickLogViewModel @Inject constructor(
                         date = date.toString(),
                         type = TransactionType.EXPENSE,
                         category = selectedCategory,
-                        description = "",
+                        description = description.trim(),
                         amount = parsedAmount,
                         accountId = null,
                         remarks = "",
@@ -109,6 +120,10 @@ class QuickLogViewModel @Inject constructor(
         date = currentDate.now(),
         draftAmount = amountValue(amount) ?: 0.0
     )
+
+    fun onAskedForDescription() {
+        askForDescription = false
+    }
 
     fun clearError() {
         errorMessage = null
