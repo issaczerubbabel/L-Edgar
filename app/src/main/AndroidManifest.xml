@@ -38,6 +38,17 @@
             android:theme="@style/Theme.SheetSync.TransparentQuickLog"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- singleTask: tapping the prompt again returns to a sheet left half done, say to look
+             something up in another app, instead of starting over. -->
+        <activity
+            android:name=".EveningLogActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.SheetSync.TransparentQuickLog"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".QuickLogTileService"
             android:exported="true"

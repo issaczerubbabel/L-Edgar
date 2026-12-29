@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.issaczerubbabel.ledgar.EveningLogActivity
 import com.issaczerubbabel.ledgar.MainActivity
 import com.issaczerubbabel.ledgar.QuickLogActivity
 import com.issaczerubbabel.ledgar.R
@@ -24,8 +25,8 @@ class ReminderNotifier @Inject constructor(
     private val manager = NotificationManagerCompat.from(context)
 
     /**
-     * [opensReview]: captures are waiting, so the first button is Review and a tap opens To review
-     * instead of Log now and Add Transaction.
+     * [opensReview]: captures are waiting, so the first button is Review and both it and a tap open
+     * the Evening log sheet instead of Log now and Add Transaction.
      */
     @SuppressLint("MissingPermission") // areNotificationsEnabled() is checked first.
     fun notify(bodyText: String, opensReview: Boolean = false) {
@@ -45,10 +46,10 @@ class ReminderNotifier @Inject constructor(
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(if (opensReview) reviewIntent() else addTransactionIntent())
+            .setContentIntent(if (opensReview) eveningLogIntent() else addTransactionIntent())
             .addAction(
                 if (opensReview) {
-                    NotificationCompat.Action.Builder(0, "Review", reviewIntent()).build()
+                    NotificationCompat.Action.Builder(0, "Review", eveningLogIntent()).build()
                 } else {
                     NotificationCompat.Action.Builder(0, "Log now", logNowIntent()).build()
                 }
@@ -88,16 +89,11 @@ class ReminderNotifier @Inject constructor(
         )
     }
 
-    /** Opens the app on To review; App Lock still applies, and To review opens once unlocked. */
-    private fun reviewIntent(): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            putExtra(MainActivity.EXTRA_OPEN_CAPTURE_INBOX, true)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        }
-        return PendingIntent.getActivity(
-            context, REQUEST_CODE_OPEN_REVIEW, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-    }
+    /** Opens the Evening log sheet over whatever is on screen. */
+    private fun eveningLogIntent(): PendingIntent = PendingIntent.getActivity(
+        context, REQUEST_CODE_OPEN_REVIEW, EveningLogActivity.intent(context),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
 
     private fun dismissTodayIntent(): PendingIntent {
         val intent = Intent(context, DailyReminderReceiver::class.java).setAction(ACTION_DISMISS_TODAY)

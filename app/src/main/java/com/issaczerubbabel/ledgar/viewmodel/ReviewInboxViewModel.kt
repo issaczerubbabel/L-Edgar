@@ -53,7 +53,8 @@ class ReviewInboxViewModel @Inject constructor(
     val accounts: StateFlow<List<AccountRecord>> = accountRepository.getAllVisibleAccounts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val rows: StateFlow<List<CaptureRowUi>> = combine(
+    /** The waiting cards, or null until they have been read: an empty list means nothing waits. */
+    val loadedRows: StateFlow<List<CaptureRowUi>?> = combine(
         captureRepository.observePending(),
         edits,
         undoableActions.hiddenCaptureIds,
@@ -80,7 +81,10 @@ class ReviewInboxViewModel @Inject constructor(
         }
         // A waiting debit and credit that look like one Transfer between own Accounts show as one row.
         CaptureInbox.withTransferSuggestions(cards)
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val rows: StateFlow<List<CaptureRowUi>> = loadedRows.map { it.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _filter = MutableStateFlow(CaptureFilter.ALL)
     /** All, Needs a pick or Ready. */
@@ -149,6 +153,8 @@ class ReviewInboxViewModel @Inject constructor(
     /** What the user typed as the Description. */
     fun setDescription(captureId: Long, description: String) = edit(captureId) { it.copy(description = description) }
 
+    fun setRemarks(captureId: Long, remarks: String) = edit(captureId) { it.copy(remarks = remarks) }
+
     /** Configures or clears a Transaction split on this Expense capture before Confirm. */
     fun setSplitDraft(captureId: Long, draft: SplitDraft?) = edit(captureId) { it.copy(splitDraft = draft) }
 
@@ -172,7 +178,7 @@ class ReviewInboxViewModel @Inject constructor(
     }
 
     /** Confirm, or on a Suggested Transfer Confirm Transfer: one Transfer that resolves both captures. */
-    fun confirm(row: CaptureRowUi) = confirmRows(listOf(row))
+    fun confirm(row: CaptureRowUi) = confirmRows(listOf(asTyped(row)))
 
     /** Splits a Suggested Transfer back into its two captures, which then wait on their own. */
     fun split(row: CaptureRowUi) {
@@ -239,6 +245,12 @@ class ReviewInboxViewModel @Inject constructor(
 
     override fun onCleared() {
         commitPending()
+    }
+
+    /** [row] with what is in its fields now: rows are rebuilt off the main thread, a moment behind fast typing. */
+    private fun asTyped(row: CaptureRowUi): CaptureRowUi {
+        val edit = edits.value[row.capture.id] ?: return row
+        return row.copy(description = edit.description ?: row.description, remarks = edit.remarks ?: row.remarks)
     }
 
     private fun confirmRows(rows: List<CaptureRowUi>) {
