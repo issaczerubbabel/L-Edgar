@@ -27,6 +27,7 @@ val changelogReleases: List<ChangelogRelease> = listOf(
         changed = listOf(
             "Daily reminder: becomes the Evening log. Your time and on/off choice stay, and it shows no amounts",
             "Add Transaction and Quick Add: a new Expense or Income needs a Description, asked for when you save",
+            "Web: a new Expense or Income needs a Description too",
             "Descriptions you've used before are suggested only once you start typing",
             "Auto-capture: a captured payment waits for your own Description, instead of a guess or the merchant's name",
             "Auto-capture: no more Confirm notification for each payment, because it saved them without a Description"
