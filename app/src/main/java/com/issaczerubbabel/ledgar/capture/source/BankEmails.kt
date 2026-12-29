@@ -73,4 +73,16 @@ object GmailNotification {
         val body = listOf(subject, preview).filter { it.isNotEmpty() }.joinToString("\n")
         return if (body.isBlank()) null else EmailAlert(sender.displayName, body)
     }
+
+    /**
+     * The label a known sender's notification came under when it isn't the user's [label], so the
+     * setup can say why nothing is read (#212). Null for anyone else, for the right label, and when
+     * the sub text is no label: none, or the mail account's address, which Gmail shows for the inbox.
+     * It looks at the title and sub text only, never the email.
+     */
+    fun otherLabel(title: String?, subText: String?, label: String): String? {
+        if (BankEmails.senderFor(title) == null) return null
+        val shown = subText?.trim().orEmpty()
+        return shown.takeUnless { it.isEmpty() || '@' in it || it.equals(label.trim(), ignoreCase = true) }
+    }
 }

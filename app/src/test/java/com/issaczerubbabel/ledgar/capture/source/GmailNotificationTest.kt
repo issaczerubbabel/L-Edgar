@@ -45,6 +45,18 @@ class GmailNotificationTest {
     }
 
     @Test
+    fun aKnownSenderUnderAnotherLabelGivesOnlyThatLabel() {
+        fun other(title: String?, subText: String?) = GmailNotification.otherLabel(title, subText, label)
+
+        assertEquals("HDFC", other("HDFC Bank InstaAlerts", " HDFC "))
+        assertEquals("a thread too", "HDFC", other("HDFC, alerts", "HDFC"))
+        assertNull("the right label, however it is written", other("HDFC Bank InstaAlerts", "BANK alerts"))
+        assertNull("no label", other("HDFC Bank InstaAlerts", null))
+        assertNull("the inbox shows the account's address there", other("HDFC Bank InstaAlerts", "someone@gmail.com"))
+        assertNull("anyone else leaves no trace", other("A Friend", "HDFC"))
+    }
+
+    @Test
     fun withoutALabelToCheckOnlyTheSenderCounts() {
         // Only the debug build's adb posts, which have no label.
         val alert = GmailNotification.read("HDFC Bank InstaAlerts", text = preview, bigText = preview, subText = null, label = null)!!

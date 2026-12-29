@@ -22,6 +22,7 @@ val changelogReleases: List<ChangelogRelease> = listOf(
             "Evening log: describe the day's payments one at a time in a small sheet, without opening the app",
             "Evening log: asks at 9:30 PM, hourly until midnight, and stays until every payment is described",
             "Evening log: settles Transfers, payments you've already logged and Split repayments, and adds a missing one",
+            "Auto-capture: says when a bank email arrives under a different Gmail label, and offers to use it",
             "Quick Add: a Description, so a quick spend says what it was"
         ),
         changed = listOf(

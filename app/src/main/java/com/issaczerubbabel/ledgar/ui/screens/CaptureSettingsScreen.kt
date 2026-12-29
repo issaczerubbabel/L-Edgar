@@ -89,6 +89,7 @@ fun CaptureSettingsScreen(
     val unparsedCount by vm.unparsedCount.collectAsStateWithLifecycle()
     val readBankEmails by vm.readBankEmails.collectAsStateWithLifecycle()
     val lastBankEmailReadAt by vm.lastBankEmailReadAt.collectAsStateWithLifecycle()
+    val wrongBankEmailLabel by vm.wrongBankEmailLabel.collectAsStateWithLifecycle()
     val bankEmailLabel by vm.bankEmailLabel.collectAsStateWithLifecycle()
     val mapping by vm.categoryMapping.collectAsStateWithLifecycle()
     val categories by vm.expenseCategories.collectAsStateWithLifecycle()
@@ -188,6 +189,7 @@ fun CaptureSettingsScreen(
                     on = readBankEmails,
                     lastReadAt = lastBankEmailReadAt,
                     label = bankEmailLabel,
+                    wrongLabel = wrongBankEmailLabel,
                     onChange = vm::setReadBankEmails,
                     onLabelChange = vm::setBankEmailLabel
                 )
@@ -295,6 +297,8 @@ private fun ReadBankEmails(
     on: Boolean,
     lastReadAt: Long?,
     label: String,
+    /** The label bank emails really arrive under, when it isn't [label]. */
+    wrongLabel: String?,
     onChange: (Boolean) -> Unit,
     onLabelChange: (String) -> Unit
 ) {
@@ -333,6 +337,15 @@ private fun ReadBankEmails(
                     "3. In the Gmail app, open Settings, your account, Manage labels, then that label, and turn on " +
                         "Label notifications with Notify for every message."
                 )
+                wrongLabel?.let { found ->
+                    Text(
+                        "A bank email arrived under \u201C$found\u201D, not \u201C$label\u201D, so it wasn't read.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                    TextButton(onClick = { onLabelChange(found) }) { Text("Use $found") }
+                }
                 Text(
                     bankEmailStatus(lastReadAt, ZoneId.systemDefault()),
                     style = MaterialTheme.typography.bodySmall,

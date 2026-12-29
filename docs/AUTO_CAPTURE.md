@@ -188,7 +188,9 @@ The setup under the switch asks the user to create a Gmail filter on `alerts@hdf
 no-reply@amazonpay.in` (with Copy), apply a label and type its name (`Bank alerts` by default), and turn on
 notifications for that label in the Gmail app, since these emails land in Updates, which doesn't notify. Its
 status line says when a bank email was last read ("Last bank email read: <when>"), or "None yet, check your
-Gmail filter".
+Gmail filter". When a known sender's email arrives under a different label, it isn't read, but the setup says so
+("A bank email arrived under “HDFC”, not “Bank alerts”") and offers to use that label (#212). Only the label's name
+and the time are kept. The user has to tap it, since a lookalike sender name could come from anyone.
 
 **When.** Live, through `onNotificationPosted`, and once on `onListenerConnected` for notifications already in
 the shade. The second matters because Android can stop the service or access can be off for a while, and
@@ -427,7 +429,7 @@ with those, and a recurring one is worth a phrase in `NotAPayment`.
 | `merchant_rules` | Saved and learned rules | No |
 | `account_aliases` | Account digits to Account | No |
 | `unparsed_alerts` | Unreadable alerts, from known email senders too, 30 days | No |
-| DataStore `capture_prefs` | On/off, Read bank emails, the Gmail label, when a bank email was last read, the category mapping | No |
+| DataStore `capture_prefs` | On/off, Read bank emails, the Gmail label, when a bank email was last read, another label one arrived under and when, the category mapping | No |
 
 - Only allowlisted apps are read, and a notification's text is never logged.
 - Gmail is read only while Read bank emails is on, and only for the known senders under the user's label: the
