@@ -77,10 +77,8 @@ fun NoteSheet(
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     // Held here so a picked suggestion puts the cursor after the text, not where the typing stopped.
+    // Never copied back from [description]: while typing fast that lags behind, and letters get lost.
     var descriptionField by remember { mutableStateOf(TextFieldValue(description, TextRange(description.length))) }
-    LaunchedEffect(description) {
-        if (description != descriptionField.text) descriptionField = TextFieldValue(description, TextRange(description.length))
-    }
     val missing = onSave != null && descriptionField.text.isBlank()
     val finish: () -> Unit = {
         if (!missing) {
@@ -126,7 +124,10 @@ fun NoteSheet(
                         val spoken = listOfNotNull(suggestion.description, suggestion.category, suggestion.accountId?.let { accountNames[it] })
                             .joinToString(", ", prefix = "Use ")
                         SuggestionChip(
-                            onClick = { filledNote = onPickSuggestion(suggestion) },
+                            onClick = {
+                                filledNote = onPickSuggestion(suggestion)
+                                descriptionField = TextFieldValue(suggestion.description, TextRange(suggestion.description.length))
+                            },
                             label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
