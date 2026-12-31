@@ -285,8 +285,9 @@ private fun ColumnScope.DescribePayment(
         } else {
             ChoiceChips(
                 label = null,
-                // The guess leads and stays first, so picking another doesn't move the chips around.
-                choices = remember(id, row.type, categories) {
+                // The guess leads and stays first, so picking another doesn't move the chips around. A
+                // new guess, learned from the payment just confirmed, leads instead.
+                choices = remember(id, row.type, row.capture.suggestedCategory, categories) {
                     (listOfNotNull(row.category) + categories.filterNot { it == row.category }).map { Choice(it, it) }
                 },
                 selected = row.category,

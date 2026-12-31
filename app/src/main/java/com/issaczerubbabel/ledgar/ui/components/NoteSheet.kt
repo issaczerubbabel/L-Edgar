@@ -39,11 +39,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.issaczerubbabel.ledgar.util.DescriptionSuggestion
 
-/** The Description chip's text: what was typed, cut short so the row stays easy to scan. */
-fun descriptionChipLabel(description: String): String {
+/**
+ * The Description chip's text: what was typed, cut short so the row stays easy to scan. Without a
+ * Description it says when there are Remarks, which open from the same chip.
+ */
+fun descriptionChipLabel(description: String, remarks: String = ""): String {
     val text = description.trim()
     return when {
-        text.isEmpty() -> "Description"
+        text.isEmpty() -> if (remarks.isBlank()) "Description" else "Remarks added"
         text.length > MAX_CHIP_CHARS -> text.take(MAX_CHIP_CHARS).trimEnd() + "…"
         else -> text
     }

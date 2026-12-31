@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +59,12 @@ private sealed interface LogSheet {
     data object Split : LogSheet
 }
 
+/** Keeps an open Description sheet, and the Save waiting on it, when the phone is rotated. The pickers just close. */
+private val noteSheetSaver = Saver<LogSheet?, Boolean>(
+    save = { (it as? LogSheet.Note)?.saveAfter },
+    restore = { LogSheet.Note(saveAfter = it) }
+)
+
 /** [PickerOption.key] for each Repeat choice; "NEVER" carries no frequency. */
 private val repeatPickerOptions = listOf(
     PickerOption(key = "NEVER", label = "Never"),
@@ -88,7 +96,7 @@ fun LogScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showDatePicker by remember { mutableStateOf(false) }
-    var activeSheet by remember { mutableStateOf<LogSheet?>(null) }
+    var activeSheet by rememberSaveable(stateSaver = noteSheetSaver) { mutableStateOf<LogSheet?>(null) }
     var savePulseSignal by remember { mutableIntStateOf(0) }
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val expenseCategories by vm.expenseCategories.collectAsStateWithLifecycle()
@@ -294,7 +302,7 @@ fun LogScreen(
                         ChipSpec(accountName ?: "Account", accountName != null) {
                             activeSheet = LogSheet.Account(AccountTarget.Account)
                         },
-                        ChipSpec(descriptionChipLabel(vm.description), vm.description.isNotBlank()) {
+                        ChipSpec(descriptionChipLabel(vm.description, vm.remarks), hasNote) {
                             activeSheet = LogSheet.Note()
                         }
                     )

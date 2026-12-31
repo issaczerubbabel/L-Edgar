@@ -37,6 +37,7 @@ which is also what the app shows under More > Changelog. Developer notes appear 
 - Auto-capture: DescriptionGuesser, merchant renames and CaptureNotifier removed; DescriptionRule guards Confirm (#206)
 - Evening log sheet: pure EveningLog rules, tested, on To review's view model and rows (#207, #208)
 - Evening log prompt: pure EveningPrompt run by EveningPrompter; replaces ReminderRules and the reminder package (#209)
+- Review fixes: Remarks kept on a Suggested Transfer, Nothing today takes the prompt's lock, Description sheet survives rotation
 
 ## [1.9.0] - 2026-12-07
 

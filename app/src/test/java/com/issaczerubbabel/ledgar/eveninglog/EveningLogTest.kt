@@ -103,6 +103,14 @@ class EveningLogTest {
     }
 
     @Test
+    fun remarksTypedBeforeTheOtherHalfArrivedAreSavedWithTheTransfer() {
+        val pair = row("2026-12-29T08:00", CaptureRowEdit(remarks = " For the rent "))
+            .copy(transferPartner = row("2026-12-29T09:00", accountId = CUB, direction = "CREDIT"))
+
+        assertEquals("For the rent", pair.toEdits()!!.remarks)
+    }
+
+    @Test
     fun anUnknownOrGuessedAccountNeedsATapAndAKnownOneIsNotAskedAbout() {
         val described = CaptureRowEdit(description = "Masala dosa")
         assertEquals(listOf(PaymentNeed.ACCOUNT), EveningLog.needs(row("2026-12-29T08:00", described, accountId = null)))

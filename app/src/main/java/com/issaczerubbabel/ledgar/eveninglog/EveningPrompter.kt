@@ -79,7 +79,7 @@ class EveningPrompter @Inject constructor(
     }
 
     /** "Nothing today" on the cash question. */
-    suspend fun nothingToday(now: ZonedDateTime = ZonedDateTime.now()) {
+    suspend fun nothingToday(now: ZonedDateTime = ZonedDateTime.now()) = mutex.withLock {
         preferences.markLoggedToday(now.toLocalDate().toEpochDay())
         notifier.cancel()
     }

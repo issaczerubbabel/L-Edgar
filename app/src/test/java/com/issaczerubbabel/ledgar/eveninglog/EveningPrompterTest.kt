@@ -10,13 +10,20 @@ import com.issaczerubbabel.ledgar.EveningLogActivity
 import com.issaczerubbabel.ledgar.data.local.SheetSyncDatabase
 import com.issaczerubbabel.ledgar.data.local.entity.CapturedTransaction
 import com.issaczerubbabel.ledgar.data.preferences.ReminderPreferences
+import com.issaczerubbabel.ledgar.data.repository.CaptureRepository
 import com.issaczerubbabel.ledgar.data.repository.CaptureRepositoryImpl
 import com.issaczerubbabel.ledgar.data.repository.UndoableAction
 import com.issaczerubbabel.ledgar.data.repository.UndoableActions
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,6 +52,7 @@ class EveningPrompterTest {
     private val preferences = ReminderPreferences(context)
     private lateinit var db: SheetSyncDatabase
     private lateinit var undo: UndoableActions
+    private lateinit var repo: CaptureRepository
     private lateinit var prompter: EveningPrompter
     private var hash = 0
 
@@ -52,7 +60,7 @@ class EveningPrompterTest {
     fun setUp() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(context, SheetSyncDatabase::class.java)
             .allowMainThreadQueries().setQueryExecutor { it.run() }.setTransactionExecutor { it.run() }.build()
-        val repo = CaptureRepositoryImpl(
+        repo = CaptureRepositoryImpl(
             db, db.captureDao(), db.merchantRuleDao(), db.accountAliasDao(), db.expenseDao(), db.unparsedAlertDao(), {}
         )
         undo = UndoableActions(db.expenseDao(), CoroutineScope(Job()))
@@ -197,6 +205,30 @@ class EveningPrompterTest {
         assertNull(shown())
         prompter.on(PromptEvent.ALARM, at("2026-12-29T21:40"))
         assertNull(shown())
+    }
+
+    @Test
+    fun nothingTodayWaitsForAnAlarmStillBeingHandledSoTheQuestionCantComeBack() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Unit>()
+        val slow = object : CaptureRepository by repo {
+            override fun observePending() = flow {
+                entered.complete(Unit)
+                gate.await()
+                emit(emptyList<CapturedTransaction>())
+            }
+        }
+        val prompter = EveningPrompter(preferences, slow, undo, EveningLogNotifier(context), EveningLogAlarm(context), CoroutineScope(Job()))
+
+        val alarm = launch(Dispatchers.IO) { prompter.on(PromptEvent.ALARM, at("2026-12-29T21:30")) }
+        entered.await()
+        val nothing = launch(Dispatchers.IO) { prompter.nothingToday(at("2026-12-29T21:30")) }
+        assertNull("waits its turn", withTimeoutOrNull(500) { nothing.join() })
+        gate.complete(Unit)
+        joinAll(alarm, nothing)
+
+        assertNull(shown())
+        assertTrue(preferences.hasLoggedToday(at("2026-12-29T21:30").toLocalDate().toEpochDay()))
     }
 
     @Test
