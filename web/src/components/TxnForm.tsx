@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isDay } from "../lib/dates";
+import { needsDescription } from "../lib/description";
 import { options } from "../lib/options";
 import { key, money } from "../lib/money";
 import { Segmented } from "./Bits";
@@ -14,6 +15,7 @@ export function TxnForm() {
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [problem, setProblem] = useState("");
+  const descriptionInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setDraft(editing?.txn ?? null);
@@ -52,6 +54,10 @@ export function TxnForm() {
       if (!draft.from || !draft.to) return setProblem("Pick both accounts.");
       if (key(draft.from) === key(draft.to)) return setProblem("Pick two different accounts.");
     } else if (!draft.account) return setProblem("Pick an account.");
+    if (needsDescription(draft, editing.isNew)) {
+      descriptionInput.current?.focus();
+      return setProblem("Add a description. What was this?");
+    }
     setProblem("");
     setBusy(true);
     const isTransfer = draft.type === "Transfer";
@@ -131,8 +137,9 @@ export function TxnForm() {
           )}
           <label className="wide">
             Description
-            <input list="descriptions" value={draft.description} onChange={(e) => set({ description: e.target.value })} disabled={readOnly} />
-            <datalist id="descriptions">{suggestions.map((text) => <option key={text} value={text} />)}</datalist>
+            <input ref={descriptionInput} list="descriptions" value={draft.description} onChange={(e) => set({ description: e.target.value })} disabled={readOnly} />
+            {/* Only once typing starts: the words should be the user's own (ADR-0014). */}
+            <datalist id="descriptions">{draft.description.trim() && suggestions.map((text) => <option key={text} value={text} />)}</datalist>
           </label>
           <label className="wide">
             Remarks
