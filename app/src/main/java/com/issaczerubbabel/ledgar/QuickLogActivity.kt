@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,9 +86,9 @@ private fun QuickLogSheet(
     val snackbarHostState = remember { SnackbarHostState() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showCategoryPicker by remember { mutableStateOf(false) }
-    var showDescription by remember { mutableStateOf(false) }
+    var showDescription by rememberSaveable { mutableStateOf(false) }
     // Save was tapped without a Description: the sheet asking for it saves too.
-    var saveAfterDescription by remember { mutableStateOf(false) }
+    var saveAfterDescription by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         vm.saveSuccess.collect {

@@ -111,7 +111,9 @@ data class CaptureRowUi(
                 accountId = accountId ?: return null,
                 description = description.trim(),
                 otherAccountId = credit.accountId,
-                pairCaptureId = credit.capture.id
+                pairCaptureId = credit.capture.id,
+                // Typed before the other half arrived and made this a Suggested Transfer.
+                remarks = remarks.trim()
             )
         }
         return CaptureEdits(
