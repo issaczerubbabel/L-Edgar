@@ -65,14 +65,24 @@ class BankNotificationListener : NotificationListenerService() {
     /**
      * A Gmail notification is read only while capture and Read bank emails are on, and only when it
      * is from a known sender under the user's Gmail label ([GmailNotification]). Anything else is
-     * dropped here: never parsed, stored or logged. [requireLabel] is false only for a debug adb post.
+     * dropped here: never parsed, stored or logged. For a known sender under another label, only that
+     * label's name is kept, for the setup's status. [requireLabel] is false only for a debug adb post.
      */
     private fun handleEmail(sbn: StatusBarNotification, requireLabel: Boolean) {
         scope.launch {
             if (!preferences.isEnabled() || !preferences.readsBankEmails()) return@launch
             val extras = sbn.notification.extras
+            val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+            if (requireLabel) {
+                val label = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+                GmailNotification.otherLabel(title, label, preferences.bankEmailLabel())?.let {
+                    // Only the label's name is kept, to tell the user why this wasn't read.
+                    runCatching { preferences.markOtherLabel(it, sbn.postTime) }
+                    return@launch
+                }
+            }
             val email = GmailNotification.read(
-                title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+                title = title,
                 text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
                 bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
                 subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),

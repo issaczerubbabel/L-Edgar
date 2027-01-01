@@ -21,6 +21,9 @@ import javax.inject.Singleton
 
 private val Context.captureDataStore: DataStore<Preferences> by preferencesDataStore(name = "capture_prefs")
 
+/** A Gmail label a known sender's email arrived under, and when. */
+data class SeenLabel(val label: String, val at: Long)
+
 @Singleton
 class CapturePreferencesRepository @Inject constructor(
     @ApplicationContext private val context: Context
@@ -31,6 +34,8 @@ class CapturePreferencesRepository @Inject constructor(
     private val readBankEmailsKey = booleanPreferencesKey("capture_read_bank_emails")
     private val lastBankEmailReadKey = longPreferencesKey("capture_last_bank_email_read_at")
     private val bankEmailLabelKey = stringPreferencesKey("capture_bank_email_label")
+    private val otherLabelKey = stringPreferencesKey("capture_bank_email_other_label")
+    private val otherLabelAtKey = longPreferencesKey("capture_bank_email_other_label_at")
     private val gson = Gson()
     private val mappingType = object : TypeToken<Map<String, String>>() {}.type
 
@@ -38,6 +43,20 @@ class CapturePreferencesRepository @Inject constructor(
 
     val categoryMappingFlow: Flow<Map<String, String>> = context.captureDataStore.data.map { prefs ->
         parseMapping(prefs[categoryMappingKey])
+    }
+
+    /** The label a bank email last arrived under when it wasn't the user's, and when (#212). The email itself isn't kept. */
+    val otherLabel: Flow<SeenLabel?> = context.captureDataStore.data.map { prefs ->
+        prefs[otherLabelKey]?.let { SeenLabel(it, prefs[otherLabelAtKey] ?: 0L) }
+    }
+
+    suspend fun markOtherLabel(label: String, postedAt: Long) {
+        context.captureDataStore.edit { prefs ->
+            if (postedAt >= (prefs[otherLabelAtKey] ?: 0L)) {
+                prefs[otherLabelKey] = label
+                prefs[otherLabelAtKey] = postedAt
+            }
+        }
     }
 
     /** Read bank emails, off by default: Gmail is ignored until the user turns it on (#180). */
@@ -60,7 +79,13 @@ class CapturePreferencesRepository @Inject constructor(
     }
 
     suspend fun setReadBankEmails(on: Boolean) {
-        context.captureDataStore.edit { it[readBankEmailsKey] = on }
+        context.captureDataStore.edit {
+            it[readBankEmailsKey] = on
+            if (!on) {
+                it.remove(otherLabelKey)
+                it.remove(otherLabelAtKey)
+            }
+        }
     }
 
     /** Notes that a bank email posted at [postedAt] was read; an older one read again never moves it back. */
