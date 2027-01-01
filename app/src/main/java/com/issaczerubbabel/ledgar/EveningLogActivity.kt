@@ -32,7 +32,7 @@ class EveningLogActivity : ComponentActivity() {
             val isDark by themeRepository.isDarkTheme.collectAsStateWithLifecycle(initialValue = true)
             SheetSyncTheme(isDarkTheme = isDark) {
                 Surface(color = Color.Transparent) {
-                    EveningLogSheet(onClose = ::finishAndRemoveTask, onOpenToReview = ::openToReview)
+                    EveningLogSheet(onClose = ::finishAndRemoveTask, onOpenToReview = ::openToReview, onAddMissing = ::openQuickLog)
                 }
             }
         }
@@ -45,6 +45,11 @@ class EveningLogActivity : ComponentActivity() {
                 .putExtra(MainActivity.EXTRA_OPEN_CAPTURE_INBOX, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         )
+        finishAndRemoveTask()
+    }
+
+    private fun openQuickLog() {
+        startActivity(Intent(this, QuickLogActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finishAndRemoveTask()
     }
 
