@@ -12,8 +12,6 @@ import com.issaczerubbabel.ledgar.capture.RoomCaptureHistorySource
 import com.issaczerubbabel.ledgar.capture.categorize.CategorizationPipeline
 import com.issaczerubbabel.ledgar.capture.categorize.ConfidenceBand
 import com.issaczerubbabel.ledgar.capture.categorize.KeywordDictionary
-import com.issaczerubbabel.ledgar.capture.notify.CaptureActionHandler
-import com.issaczerubbabel.ledgar.capture.notify.CaptureNotifier
 import com.issaczerubbabel.ledgar.capture.pair.LedgerMatchFinder
 import com.issaczerubbabel.ledgar.data.local.SheetSyncDatabase
 import com.issaczerubbabel.ledgar.data.local.entity.AccountAlias
@@ -25,6 +23,7 @@ import com.issaczerubbabel.ledgar.data.local.entity.MerchantRule
 import com.issaczerubbabel.ledgar.data.local.entity.MerchantRuleOrigin
 import com.issaczerubbabel.ledgar.data.preferences.ReminderPreferences
 import com.issaczerubbabel.ledgar.util.TransactionType
+import com.issaczerubbabel.ledgar.viewmodel.CaptureRowEdit
 import com.issaczerubbabel.ledgar.viewmodel.CaptureRows
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -200,7 +199,7 @@ class CaptureLinkTest {
     }
 
     @Test
-    fun sameOneKeepsTheMerchantsRenameInsteadOfTakingTheHandTypedDescription() = runBlocking {
+    fun sameOneNeverNamesTheMerchantAfterTheHandTypedDescription() = runBlocking {
         db.merchantRuleDao().upsert(
             MerchantRule("SWIGGY", "DEBIT", "Food", TransactionType.EXPENSE, origin = MerchantRuleOrigin.CANDIDATE, hitCount = 1, streak = 1, updatedAt = 0, description = "Swiggy")
         )
@@ -216,7 +215,6 @@ class CaptureLinkTest {
 
     private fun TestScope.confirmer(actions: UndoableActions) = CaptureConfirmer(
         repo, actions,
-        CaptureNotifier(ApplicationProvider.getApplicationContext(), db.captureDao(), db.accountDao(), repo),
         ReminderPreferences(ApplicationProvider.getApplicationContext())
     )
 
@@ -254,7 +252,7 @@ class CaptureLinkTest {
         assertEquals("unchanged, so nothing new to Sync", swiggy, after)
     }
 
-    // --- ingest and the notification ---
+    // --- ingest ---
 
     private val settings = object : CaptureSettingsSource {
         override suspend fun isEnabled() = true
@@ -283,42 +281,25 @@ class CaptureLinkTest {
     )
 
     @Test
-    fun anAlertForAPaymentAlreadyLoggedWaitsAsAPossibleDuplicateWithoutANotification() = runBlocking {
+    fun anAlertForAPaymentAlreadyLoggedWaitsAsAPossibleDuplicate() = runBlocking {
         highConfidenceSwiggy()
         loggedOn("2026-11-14")
 
         val result = ingestor().ingest(CaptureSource.NOTIFICATION, "HDFC Bank", hdfcAlert, nowMillis = NOV_14_EVENING) as IngestResult.Captured
 
         assertEquals(ConfidenceBand.HIGH, result.band)
-        assertFalse(result.shouldNotify)
         assertEquals("POSSIBLE_DUPLICATE", db.captureDao().getById(result.id)!!.status)
         assertEquals("it still waits in To review and counts", 1, repo.observePendingCount().first())
     }
 
     @Test
-    fun withoutALoggedMatchTheSameAlertNotifiesAsBefore() = runBlocking {
+    fun withoutALoggedMatchTheSameAlertIsPending() = runBlocking {
         highConfidenceSwiggy()
         loggedOn("2026-11-09")
 
         val result = ingestor().ingest(CaptureSource.NOTIFICATION, "HDFC Bank", hdfcAlert, nowMillis = NOV_14_EVENING) as IngestResult.Captured
 
-        assertTrue(result.shouldNotify)
         assertEquals("PENDING", db.captureDao().getById(result.id)!!.status)
-    }
-
-    @Test
-    fun theNotificationsConfirmDoesNothingOnceTheCaptureHasGainedAMatch() = runBlocking {
-        highConfidenceSwiggy()
-        val result = ingestor().ingest(CaptureSource.NOTIFICATION, "HDFC Bank", hdfcAlert, nowMillis = NOV_14_EVENING) as IngestResult.Captured
-        assertTrue(result.shouldNotify)
-        // Logged by hand after the notification was posted.
-        loggedOn("2026-11-14")
-        val handler = CaptureActionHandler(db.captureDao(), repo, ReminderPreferences(ApplicationProvider.getApplicationContext()))
-
-        assertFalse(handler.confirm(result.id))
-
-        assertEquals("PENDING", db.captureDao().getById(result.id)!!.status)
-        assertEquals(1, db.expenseDao().getAllRecordsSnapshot().size)
     }
 
     // --- the inbox ---
@@ -329,7 +310,7 @@ class CaptureLinkTest {
         val alert = capture()
         val candidates = repo.observeLedgerCandidates().first()
 
-        val card = CaptureRows.build(alert, null, emptyMap(), setOf(hdfc, cub), null, match = candidates.bestMatch(alert))
+        val card = CaptureRows.build(alert, CaptureRowEdit(description = "Dinner again"), setOf(hdfc, cub), null, match = candidates.bestMatch(alert))
         assertEquals(swiggy, card.match)
         assertEquals(ConfidenceBand.HIGH, card.band)
         assertTrue(card.canConfirm)

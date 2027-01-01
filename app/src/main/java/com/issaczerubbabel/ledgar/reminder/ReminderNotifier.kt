@@ -15,8 +15,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Posts the evening "anything to log?" notification, on its own channel. Follows
- * [com.issaczerubbabel.ledgar.capture.notify.CaptureNotifier]'s pattern.
+ * Posts the evening "anything to log?" notification, on its own channel.
  */
 @Singleton
 class ReminderNotifier @Inject constructor(

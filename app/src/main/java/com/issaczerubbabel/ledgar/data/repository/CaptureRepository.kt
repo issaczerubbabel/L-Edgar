@@ -5,7 +5,6 @@ import com.issaczerubbabel.ledgar.capture.pair.TransferPairing
 import com.issaczerubbabel.ledgar.data.local.entity.CaptureAlert
 import com.issaczerubbabel.ledgar.data.local.entity.CapturedTransaction
 import com.issaczerubbabel.ledgar.data.local.entity.ExpenseRecord
-import com.issaczerubbabel.ledgar.data.local.entity.MerchantRuleKey
 import com.issaczerubbabel.ledgar.data.local.entity.UnparsedAlert
 import com.issaczerubbabel.ledgar.split.SplitDraft
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +18,7 @@ data class CaptureEdits(
     val category: String,
     /** The capture's own Account: the From-account of a debit Transfer, the To-account of a credit one. */
     val accountId: Long,
+    /** The user's own words: needed for an Expense or Income, optional for a Transfer (ADR-0014). */
     val description: String,
     /** "Always use this": saves a Merchant rule that is never changed automatically. */
     val alwaysUse: Boolean = false,
@@ -48,18 +48,12 @@ interface CaptureRepository {
 
     suspend fun getById(captureId: Long): CapturedTransaction?
 
-    /** Merchants the user renamed, by normalized merchant name and direction. */
-    fun observeRenames(): Flow<Map<MerchantRuleKey, String>>
-
-    /** The capture's title: its merchant's rename, else its Suggested description, else the bank's text, else "Payment" or "Money received". */
-    suspend fun titleFor(capture: CapturedTransaction): String
-
     /**
      * Turns a pending capture into a real Transaction and returns its id, or null if the capture
-     * is gone or already resolved. The Transaction, the capture's new status and what the app
-     * learns from it are saved together or not at all. A description other than the bank's text
-     * is remembered on the merchant's rule; the bank's text clears it, and a Suggested description
-     * leaves it as it was. Afterwards the captures still waiting are guessed again.
+     * is gone or already resolved, or an Expense or Income has no Description (ADR-0014): then
+     * nothing is saved and the capture keeps waiting. The Transaction, the capture's new status and
+     * what the app learns from it (never the Description) are saved together or not at all.
+     * Afterwards the captures still waiting are guessed again.
      *
      * A Transfer also resolves its other half in the same Room transaction (see [findTransferPair]):
      * [CaptureEdits.pairCaptureId] when set, else the one waiting capture that matches. That capture

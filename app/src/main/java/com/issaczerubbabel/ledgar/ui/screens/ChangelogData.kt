@@ -23,14 +23,17 @@ val changelogReleases: List<ChangelogRelease> = listOf(
         ),
         changed = listOf(
             "Add Transaction and Quick Add: a new Expense or Income needs a Description, asked for when you save",
-            "Descriptions you've used before are suggested only once you start typing"
+            "Descriptions you've used before are suggested only once you start typing",
+            "Auto-capture: a captured payment waits for your own Description, instead of a guess or the merchant's name",
+            "Auto-capture: no more Confirm notification for each payment, because it saved them without a Description"
         ),
         fixed = listOf(
-            "Add Transaction: typing a Description quickly no longer drops letters"
+            "Add Transaction and To review: typing a Description quickly no longer drops letters"
         ),
         developer = listOf(
             "Evening log design: Evening log, Description and Remarks in the glossary, and ADR-0014 (Descriptions are typed)",
-            "CaptureLinkTest: dates its captures today, so two tests stop failing once a fixed date is 35 days old"
+            "CaptureLinkTest: dates its captures today, so two tests stop failing once a fixed date is 35 days old",
+            "Auto-capture: DescriptionGuesser, merchant renames and CaptureNotifier removed; DescriptionRule guards Confirm (#206)"
         )
     ),
     ChangelogRelease(

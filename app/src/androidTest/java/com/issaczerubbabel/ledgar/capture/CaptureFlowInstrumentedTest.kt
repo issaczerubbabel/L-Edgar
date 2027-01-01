@@ -90,7 +90,6 @@ class CaptureFlowInstrumentedTest {
         assertEquals("MRS JANE DOE", row.merchantNorm)
         assertEquals("PENDING", row.status)
         assertNull(row.accountId)
-        assertFalse(result.shouldNotify)
         assertTrue(db.expenseDao().getAllRecordsSnapshot().isEmpty())
     }
 
@@ -127,7 +126,7 @@ class CaptureFlowInstrumentedTest {
     }
 
     @Test
-    fun aHighConfidenceCaptureWithAKnownAccountShouldNotify() = runBlocking {
+    fun aSavedRuleMakesACaptureHighConfidence() = runBlocking {
         db.accountAliasDao().upsert(AccountAlias("1236", accountId))
         db.merchantRuleDao().upsert(
             MerchantRule("SHRI UJAGAR FUELS", "DEBIT", "Fuel", "Expense", origin = MerchantRuleOrigin.USER, updatedAt = 0)
@@ -136,12 +135,11 @@ class CaptureFlowInstrumentedTest {
         val result = ingestor.ingest(CaptureSource.NOTIFICATION, "AXISBK", axisFuel("435476373861")) as IngestResult.Captured
 
         assertEquals(ConfidenceBand.HIGH, result.band)
-        assertTrue(result.shouldNotify)
         assertEquals(accountId, pending().single().accountId)
     }
 
     @Test
-    fun aHighConfidenceCaptureWithAnUnknownAccountStaysQuiet() = runBlocking {
+    fun aSavedRuleIsHighEvenWhenTheAccountIsUnknown() = runBlocking {
         db.merchantRuleDao().upsert(
             MerchantRule("SHRI UJAGAR FUELS", "DEBIT", "Fuel", "Expense", origin = MerchantRuleOrigin.USER, updatedAt = 0)
         )
@@ -149,7 +147,6 @@ class CaptureFlowInstrumentedTest {
         val result = ingestor.ingest(CaptureSource.NOTIFICATION, "AXISBK", axisFuel("435476373861")) as IngestResult.Captured
 
         assertEquals(ConfidenceBand.HIGH, result.band)
-        assertFalse(result.shouldNotify)
     }
 
     @Test
@@ -203,7 +200,6 @@ class CaptureFlowInstrumentedTest {
         val next = ingestor.ingest(CaptureSource.NOTIFICATION, "AXISBK", axisFuel("435476373864")) as IngestResult.Captured
 
         assertEquals(ConfidenceBand.HIGH, next.band)
-        assertTrue(next.shouldNotify)
     }
 
     @Test
@@ -273,7 +269,6 @@ class CaptureFlowInstrumentedTest {
 
         val next = ingestor.ingest(CaptureSource.NOTIFICATION, "AXISBK", axisFuel("435476373862")) as IngestResult.Captured
         assertEquals(ConfidenceBand.HIGH, next.band)
-        assertTrue(next.shouldNotify)
     }
 
     @Test

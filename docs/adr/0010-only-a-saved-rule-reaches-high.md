@@ -16,3 +16,7 @@ Auto-capture guesses a Captured transaction's Category in order: a saved Merchan
 - R2 and Naive Bayes stop at 0.89, the top of Check. A capture whose only guess comes from them never notifies and is never ticked in bulk; it waits in To review with "Check this guess".
 - A Suggested description and an Account guessed from the source app never change the Confidence band either, and a guessed Account doesn't count as a known one for the notification or for bulk.
 - Making a guess High means saving a rule: "Always use this" on Confirm, or three confirmations in a row.
+
+## Update: v1.10.0
+
+The notification that confirmed a High capture is gone, because it saved one without the Description the user has to type (ADR-0014). High still decides what starts ticked in the bulk sheet and which Category is picked in advance.

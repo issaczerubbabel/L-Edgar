@@ -6,7 +6,7 @@ object MerchantRuleOrigin {
     /** Set by the user ("Always use this"); never demoted automatically. */
     const val USER = "USER"
 
-    /** Earned by repeated confirmations; deleted after two overrides in a row. */
+    /** Earned by repeated confirmations; a CANDIDATE again after two overrides in a row. */
     const val LEARNED = "LEARNED"
 
     /** Not a rule yet: only tracks a run of identical confirmations. Never matched. */
@@ -18,8 +18,7 @@ data class MerchantRuleKey(val merchantNorm: String, val direction: String)
 
 /**
  * A saved mapping from a normalized merchant name and the bank's direction to an outcome: Expense
- * or Income with a Category, or a Transfer with the other Account. It also keeps the description
- * the user last renamed the merchant to. See "Merchant rule" in CONTEXT.md.
+ * or Income with a Category, or a Transfer with the other Account. See "Merchant rule" in CONTEXT.md.
  */
 @Entity(tableName = "merchant_rules", primaryKeys = ["merchantNorm", "direction"])
 data class MerchantRule(
@@ -36,7 +35,7 @@ data class MerchantRule(
     /** CANDIDATE: consecutive identical confirmations. LEARNED: consecutive overrides. */
     val streak: Int = 0,
     val updatedAt: Long,
-    /** What the user renamed this merchant to when confirming, shown instead of the bank's text. */
+    /** A name the user gave this merchant before ADR-0014: never written now, only used to match past Transactions. */
     val description: String? = null,
     /**
      * A Transfer rule's other Account: the To-account of a debit, the From-account of a credit.

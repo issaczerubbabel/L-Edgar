@@ -15,7 +15,7 @@ import javax.inject.Inject
  * `confirmedExpenseId`) has its type or Category changed in the Ledger, its merchant's rule learns
  * the new outcome exactly as a Confirm with that outcome would: an override of the rule's outcome,
  * or one more confirmation of it. For a Transfer, a new other Account is a new outcome too. Amount,
- * date, Account and Description edits teach nothing, and a Ledger edit never renames the merchant.
+ * date, Account and Description edits teach nothing.
  *
  * ExpenseRepository wraps its edits in [around], so every edit path in the Ledger is covered. Each
  * rule's read-modify-write runs in its own Room transaction, so a Confirm teaching the same rule at
@@ -70,8 +70,6 @@ class LedgerEditLearner @Inject constructor(
             type = outcome.type,
             category = outcome.category,
             alwaysUse = false,
-            // Description edits never teach, so the merchant keeps the name it has.
-            description = { existing -> existing?.description },
             toAccountId = outcome.otherAccountId
         )
         return true

@@ -64,10 +64,6 @@
         </service>
 
         <receiver
-            android:name=".capture.notify.CaptureActionReceiver"
-            android:exported="false" />
-
-        <receiver
             android:name=".QuickLogWidgetProvider"
             android:exported="false">
             <intent-filter>

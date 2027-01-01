@@ -10,20 +10,17 @@ class CaptureTraceTest {
 
     @Test
     fun roundTripsEveryGuess() {
-        val trace = CaptureTrace("R2", "You picked Food for this 4 of 5 times", null, "Lunch", listOf("Tea", "Snack"), 7L)
+        val trace = CaptureTrace("R2", "You picked Food for this 4 of 5 times", "food_delivery", 7L)
 
         assertEquals(trace, CaptureTrace.parse(trace.toJson()))
-        assertEquals(listOf("Lunch", "Tea", "Snack"), trace.descriptionGuesses)
     }
 
     @Test
-    fun readsTracesWrittenBeforeGuessesExisted() {
-        val old = CaptureTrace.parse("""{"rule":"R7","why":"Keyword \"swiggy\"","unmappedCanonical":null}""")
+    fun readsOlderTracesAndIgnoresTheirDescriptionGuesses() {
+        val old = CaptureTrace.parse("""{"rule":"R7","why":"Keyword \"swiggy\"","unmappedCanonical":null,"description":"Lunch","alternatives":["Tea"],"perPayment":true}""")
 
         assertEquals("R7", old.rule)
         assertEquals("Keyword \"swiggy\"", old.why)
-        assertNull(old.descriptionGuess)
-        assertEquals(emptyList<String>(), old.descriptionAlternatives)
         assertNull(old.guessedAccountId)
     }
 
@@ -38,7 +35,7 @@ class CaptureTraceTest {
         sources = "NOTIF", sender = "HDFC Bank", rawText = "", rawHash = "h", capturedAt = 0, txnTime = 0,
         amount = 80.0, direction = "DEBIT", channel = "UPI", merchantNorm = "CANTEEN",
         suggestedType = "Expense", suggestedCategory = "Food", confidence = 0.8, decidedBy = "R2",
-        traceJson = CaptureTrace("R2", "You picked Food for this 4 of 5 times", descriptionGuess = "Lunch").toJson()
+        traceJson = CaptureTrace("R2", "You picked Food for this 4 of 5 times").toJson()
     )
 
     private val categoriesByType = mapOf("Expense" to listOf("Food", "Snacks"))
@@ -46,7 +43,7 @@ class CaptureTraceTest {
     @Test
     fun aNewPassReplacesEveryGuess() {
         val result = Categorization("CANTEEN", "Expense", "Snacks", 0.89, "R2", "You picked Snacks for this 3 of 3 times")
-        val trace = CaptureTrace.of(result, com.issaczerubbabel.ledgar.capture.categorize.DescriptionGuess("Tea", listOf("Lunch")), null)
+        val trace = CaptureTrace.of(result, null)
 
         val updated = capture.withGuesses(result, trace, categoriesByType)
 
@@ -56,9 +53,9 @@ class CaptureTraceTest {
     }
 
     @Test
-    fun aPassWithNoCategoryKeepsTheSuggestionButTakesTheNewDescription() {
+    fun aPassWithNoCategoryKeepsTheSuggestionAndWhy() {
         val result = Categorization("CANTEEN", "Expense", null, 0.0, "R11", "Nothing recognised")
-        val trace = CaptureTrace.of(result, com.issaczerubbabel.ledgar.capture.categorize.DescriptionGuess("Tea"), null)
+        val trace = CaptureTrace.of(result, null)
 
         val updated = capture.withGuesses(result, trace, categoriesByType)
 
@@ -66,7 +63,6 @@ class CaptureTraceTest {
         assertEquals("R2", updated.decidedBy)
         val kept = CaptureTrace.parse(updated.traceJson)
         assertEquals("You picked Food for this 4 of 5 times", kept.why)
-        assertEquals("Tea", kept.descriptionGuess)
     }
 
     @Test
@@ -78,26 +74,25 @@ class CaptureTraceTest {
         )
         val result = Categorization("CANTEEN", "Expense", null, 0.0, "R11", "Saved rule's Category Canteen no longer exists")
 
-        val updated = stale.withGuesses(result, CaptureTrace.of(result, com.issaczerubbabel.ledgar.capture.categorize.DescriptionGuess(null), null), categoriesByType)
+        val updated = stale.withGuesses(result, CaptureTrace.of(result, null), categoriesByType)
 
         assertNull(updated.suggestedCategory)
         assertEquals("R11", updated.decidedBy)
         assertEquals(0.0, updated.confidence, 0.0)
         assertEquals("Saved rule's Category Canteen no longer exists", CaptureTrace.parse(updated.traceJson).why)
         // A Category still there, in any case, is kept.
-        assertEquals("food", capture.copy(suggestedCategory = "food").withGuesses(result, CaptureTrace.of(result, com.issaczerubbabel.ledgar.capture.categorize.DescriptionGuess(null), null), categoriesByType).suggestedCategory)
+        assertEquals("food", capture.copy(suggestedCategory = "food").withGuesses(result, CaptureTrace.of(result, null), categoriesByType).suggestedCategory)
     }
 
     @Test
     fun aSplitFromASuggestedTransferRoundTripsAndOutlivesEveryNewPass() {
         val split = capture.copy(traceJson = CaptureTrace.parse(capture.traceJson).copy(splitFromTransfer = true).toJson())
-        val description = com.issaczerubbabel.ledgar.capture.categorize.DescriptionGuess("Tea")
 
         val withCategory = Categorization("CANTEEN", "Expense", "Snacks", 0.89, "R2", "You picked Snacks for this 3 of 3 times")
         val without = Categorization("CANTEEN", "Expense", null, 0.0, "R11", "Nothing recognised")
 
-        assertEquals(true, CaptureTrace.parse(split.withGuesses(withCategory, CaptureTrace.of(withCategory, description, null), categoriesByType).traceJson).splitFromTransfer)
-        assertEquals(true, CaptureTrace.parse(split.withGuesses(without, CaptureTrace.of(without, description, null), categoriesByType).traceJson).splitFromTransfer)
+        assertEquals(true, CaptureTrace.parse(split.withGuesses(withCategory, CaptureTrace.of(withCategory, null), categoriesByType).traceJson).splitFromTransfer)
+        assertEquals(true, CaptureTrace.parse(split.withGuesses(without, CaptureTrace.of(without, null), categoriesByType).traceJson).splitFromTransfer)
         assertEquals(false, CaptureTrace.parse(capture.traceJson).splitFromTransfer)
     }
 }

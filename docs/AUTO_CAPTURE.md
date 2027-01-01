@@ -13,8 +13,7 @@ alert) are defined in [CONTEXT.md](../CONTEXT.md).
 ## 1. What the user sees
 
 1. **Turn it on** in More > Auto-capture: switch capture on, grant notification access (an Android system
-   screen), and allow notifications so confirmations can be asked from a notification. To read HDFC's alert
-   emails too, turn on **Read bank emails** and follow its three Gmail steps (section 3).
+   screen). To read HDFC's alert emails too, turn on **Read bank emails** and follow its three Gmail steps (section 3).
 2. **Map categories once.** The app recognises kinds of merchant (food delivery, groceries, fuel and so on)
    but only ever files into the user's own Categories. The same screen matches each kind to one of them. A
    kind left unmapped shows "Needs a category".
@@ -25,18 +24,19 @@ alert) are defined in [CONTEXT.md](../CONTEXT.md).
 4. **Review.** To review (`CaptureInbox`, all pure) groups waiting captures **by day**, newest first, by the
    date Confirm will write (the alert's own time, in the phone's zone). Each day's header shows the date
    (Today, Yesterday, "Wed 11 Nov"), how many captures wait and the money out and in, and is a TalkBack
-   heading. Each capture is a **compact row**: a band dot (High, Check, Low), the title (italic while it's
-   the Suggested description), the Category (or a Transfer's other Account) and Account as pills, a guessed
-   Account as "HDFC Savings?", and the amount. TalkBack reads the row as one sentence ("Lunch, ₹80, Food,
+   heading. Each capture is a **compact row**: a band dot (High, Check, Low), the merchant or payee, "Add
+   description" or what the user typed, the Category (or a Transfer's other Account) and Account as pills, a
+   guessed Account as "HDFC Savings?", and the amount. TalkBack reads the row as one sentence ("Office Canteen,
+   ₹80, needs a description, Food,
    HDFC, check, 12 November") and offers Confirm (or Same one and Add anyway), Dismiss, Edit description and
    Edit in full as custom actions. Tapping a row **expands it in place**, and only one row is expanded at a
    time. A row swiped right while something is missing springs back and expands with the gap highlighted.
-   **Filters**: All, **Needs a pick** and **Ready**. Ready means a Category (or a Transfer's other Account),
-   a real Account (not a guessed one) and no possible Ledger match; everything else Needs a pick. A day with
+   **Filters**: All, **Needs a pick** and **Ready**. Ready means a Category and a typed Description (or a
+   Transfer's other Account), a real Account (not a guessed one) and no possible Ledger match; everything else Needs a pick. A day with
    nothing under the filter is hidden, and its header counts only what it shows.
    **Confirm day** in a day's header and **Review all** above the list open the **bulk sheet**: High rows
    start ticked, Check rows that are Ready are listed **unticked** with their guesses, and Low rows, guessed
-   Accounts and Ledger matches are left out. Only ticked rows are confirmed, as one decision with one Undo,
+   Accounts, Ledger matches and anything without a Description are left out. Only ticked rows are confirmed, as one decision with one Undo,
    so every row it confirms is still the user's tick (ADR-0005).
    The expanded row shows, per capture: merchant, exact amount, account number, the date (if the alert
    states one), the guessed Category and Account, and why it was guessed. The user picks a Category and
@@ -45,8 +45,11 @@ alert) are defined in [CONTEXT.md](../CONTEXT.md).
    "Google Pay"). On a capture merged from several Alerts, **Not the same payment** (also a TalkBack custom
    action) splits it back into one capture per Alert, marked (`CaptureTrace.keptApartFrom`) so they never
    merge again; like Split, it has no Undo. "Always use X for Y" saves a rule after one
-   confirmation. Tapping the title renames it before confirming, with Descriptions used before as
-   suggestions; the merchant's rule remembers the new name for its next captures.
+   confirmation.
+   **Description** ([ADR-0014](adr/0014-descriptions-are-typed-never-guessed.md)): the field starts empty and
+   the user types it. Nothing is guessed, the merchant's name is never filled in, and what is typed never names
+   the merchant's next payment. An Expense or Income can't be confirmed without one; Confirm, or a swipe right,
+   highlights it instead. Descriptions used before are suggested only once the user starts typing.
    An **Expense / Income / Transfer** switch sets the type. **Transfer** swaps the Category pick for the other
    side's Account: a debit's Account is the From-account and the user picks the To-account, a credit's Account
    is the To-account and the user picks the From-account. The bank's direction is never flipped (a wrong one
@@ -80,7 +83,7 @@ alert) are defined in [CONTEXT.md](../CONTEXT.md).
    which reads "Link") **links** the capture to it: the capture becomes `LINKED` with that Transaction's id
    in `confirmedExpenseId`, and nothing is written to `expense_records`, so there is nothing to Sync. It
    teaches the Merchant rule and Account alias like a Confirm, from the Transaction's type, Category and
-   Account, but never takes its Description as the merchant's rename. **Add anyway** is an ordinary Confirm.
+   Account. **Add anyway** is an ordinary Confirm.
    The match (`LedgerMatcher`) is worked out live, so a capture picks it up the moment the Transaction is
    saved: the same amount to the paisa, a debit against an Expense or a credit against an Income (Transfers
    and Balance adjustments never), dated within 3 days, the same Account when both have one, not waiting to
@@ -89,11 +92,7 @@ alert) are defined in [CONTEXT.md](../CONTEXT.md).
    Every Confirm, Dismiss, Same one and **Review all** shows a snackbar with **Undo** for 5 seconds. Nothing is written
    until then (`UndoableActions`, the same holder Delete uses), so Undo leaves no Transaction, nothing to
    Sync and no rule or alias change. Leaving the screen or the app makes a waiting decision final.
-5. **Confirm from a notification.** A capture that is High confidence and has a known Account also posts a
-   notification with **Confirm** and **Not mine**, unless it already matches a Transaction in the Ledger. A
-   saved Transfer rule counts too, once it names an other Account that isn't the capture's own.
-   Everything else waits quietly in the inbox.
-6. **Unreadable alerts.** If a bank changes its wording and an alert can't be read, it appears under
+5. **Unreadable alerts.** If a bank changes its wording and an alert can't be read, it appears under
    More > Auto-capture > Alerts we couldn't read, with Copy and Delete.
 
 ## 2. How it fits together
@@ -108,10 +107,7 @@ graph TD
     REG -->|"nothing readable, but looks like a bank alert"| UNP[("unparsed_alerts")]
     CAT --> CAP[("captured_transactions<br/>status = PENDING")]
     CAP --> UI["Inbox, banner and badge"]
-    CAP -->|"High confidence and Account known"| NOTI[CaptureNotifier]
-    NOTI --> ACT[CaptureActionReceiver]
     UI --> REPO["CaptureRepository.confirm"]
-    ACT --> REPO
     REPO -->|"one Room transaction"| EXP[("expense_records<br/>isSynced = false")]
     REPO --> LEARN["merchant_rules, account_aliases"]
     EXP --> SYNC["SyncTriggers, SyncWorker, Sheet (existing)"]
@@ -127,11 +123,10 @@ aliases and unparsed alerts are local only and are not sent to the Sheet.
 | Area | Files |
 | --- | --- |
 | `capture/source` | `BankNotificationListener` (the service), `CaptureApps` (the allowlist and sender rules), `BankEmails` (the email senders read and the Gmail filter), `GmailNotification` (what a Gmail notification gives: sender, subject, preview), `AlertSource` |
-| `capture` | `CaptureIngestor` (parse, dedupe, merge, account lookup, categorize, store), `AlertMerge` (what a payment's Alerts say together), `CaptureSettingsSource`, `CaptureConfirmer` (Confirm with Undo, shared by To review and Edit) |
+| `capture` | `CaptureTitle` (the merchant name a card shows), `CaptureIngestor` (parse, dedupe, merge, account lookup, categorize, store), `AlertMerge` (what a payment's Alerts say together), `CaptureSettingsSource`, `CaptureConfirmer` (Confirm with Undo, shared by To review and Edit) |
 | `capture/pair` | `SamePaymentMatcher` (one payment's Alerts across sources, ADR-0012), `TransferPairMatcher` (a confirmed Transfer's other half, ADR-0006), `LedgerMatcher` + `LedgerMatchFinder` (the logged Transaction a capture repeats) |
 | `capture/parse` | `ParserRegistry`, `HdfcEmailParser`, `HdfcParser`, `CubParser`, `AxisParser`, `UpiAppParser`, `GenericBankParser`, `ParsingUtils`, `ParsedTxn`, `TxnTime` |
 | `capture/categorize` | `MerchantNormalizer`, `KeywordDictionary`, `CategoryResolver`, `CategorizationPipeline`, `MerchantRuleLearner` |
-| `capture/notify` | `CaptureNotifier`, `CaptureActionReceiver`, `CaptureActionHandler`, `CaptureNotificationText` |
 | `data/local` | entities `CapturedTransaction`, `CaptureAlert`, `MerchantRule`, `AccountAlias`, `UnparsedAlert`; matching DAOs; `CaptureMigration` (v18 to v19, v19 to v20, v26 to v27, v28 to v29) |
 | `data` | `CaptureRepository(Impl)`, `CapturePreferencesRepository` (on/off flag, Read bank emails and when a bank email was last read, and the category mapping, in DataStore) |
 | `viewmodel`, `ui/screens` | `ReviewInboxViewModel` + `CaptureInboxScreen` (cards built by `CaptureRows`, days, filters and the bulk sheet by `CaptureInbox`), `LogViewModel` + `LogScreen` for Edit (`CaptureForm`), `CaptureSettingsViewModel` + `CaptureSettingsScreen`, `UnparsedAlertsViewModel` + `UnparsedAlertsScreen`, `CaptureBadgeViewModel` |
@@ -243,17 +238,14 @@ The merged capture keeps its id, so what the user picked on its card still wins,
 again (`AlertMerge`, pure) and re-guessed: the payee from the UPI app, then the email, then the SMS or bank
 app; the Account digits only from a bank's Alert; the date from the earliest Alert. A Merchant rule is looked
 up under the payee first and then the bank's own text, so a rule saved before the merge still matches, and
-a Confirm teaches the rule under the payee shown. A High-confidence capture notifies once per payment: a
-merge notifies only when it first made the capture worth a notification (Google Pay's Alert alone never
-names the Account). An Alert for a capture already confirmed, linked, paired or dismissed is attached to it
-quietly: no card, no notification, and the Transaction is never edited (ADR-0005).
+a Confirm teaches the rule under the payee shown. An Alert for a capture already confirmed, linked, paired or dismissed is attached to it
+quietly: no card, and the Transaction is never edited (ADR-0005).
 
 **Against the Ledger.** The hash only compares alerts with alerts. Before storing a capture,
 `CaptureIngestor` also asks `LedgerMatchFinder` whether it repeats a Transaction already logged (the rule
-is in section 1). If so it is stored as `POSSIBLE_DUPLICATE` instead of `PENDING` and no notification is
-posted. It still waits in To review and counts in the badge like any other. The inbox doesn't rely on that
+is in section 1). If so it is stored as `POSSIBLE_DUPLICATE` instead of `PENDING`. It still waits in To review and counts in the badge like any other. The inbox doesn't rely on that
 status: it matches every waiting capture live, so a capture that arrived before its Transaction was typed
-in gets the strip too, and the notification's Confirm re-checks and does nothing once a match exists.
+in gets the strip too.
 
 **Dating.** A capture is filed under the date its alert states (`TxnTime`), so a late SMS isn't logged as
 today. A missing date, an impossible one, or one more than a day in the future falls back to arrival time. A
@@ -276,10 +268,10 @@ punctuation and company words are dropped, and a phone-number handle becomes `P2
 Everything runs on the phone with no network (`CategorizationPipeline`, with R2 and Naive Bayes in
 `HistoryPredictor`). The learned steps read a fresh snapshot of `expense_records` on every ingest and re-guess
 (`CaptureHistorySource`); nothing they learn is stored. They only guess an Expense or Income Category: a
-Transfer comes from a rule alone, and past Transfers only feed the Suggested description.
+Transfer comes from a rule alone.
 
 - **R2, history match** (`HistoryMatch`). A past Transaction counts when it was confirmed from a capture of
-  the same merchant, or when its Description is the merchant's saved rename or reads as the merchant itself
+  the same merchant, or when its Description is a name saved for the merchant before v1.10.0 or reads as the merchant itself
   (a hand-typed "Swiggy" for `SWIGGY`). The most-picked Category the user still has wins, with "You picked
   Food for this 4 of 5 times".
 - **Naive Bayes** (`NaiveBayesCategorizer`). A multinomial model over merchant and Description words, a
@@ -294,31 +286,21 @@ Transfer comes from a rule alone, and past Transfers only feed the Suggested des
 - **The app never invents a Category.** Every step only suggests one of the user's own Categories. A kind
   with no mapping, or mapped to a Category since deleted, leaves the capture uncategorized and records which
   kind to map. A rule naming a Category the user no longer has of its type (deleted in the app, or renamed in
-  the Sheet) is passed over: the steps after R1 run as if there were no rule, still using its rename, so the
+  the Sheet) is passed over: the steps after R1 run as if there were no rule, so the
   capture is at most Check and the why line starts "Saved rule's Category Food & Snacks no longer exists". The
-  rule stays and is re-taught by Confirms as usual (two overrides replace a learned rule's outcome); a `USER`
+  rule stays and is re-taught by Confirms as usual (two overrides end a learned rule); a `USER`
   rule changes only when "Always use" is ticked again.
 - **Credits** are Income and get a Category from a rule, R2 or Naive Bayes, never from a keyword.
 - **Bands.** High is 0.90 or more, Check is 0.60 to 0.89, Low is less or no Category. Only a rule reaches
   High ([ADR-0010](adr/0010-only-a-saved-rule-reaches-high.md)), so a history, Naive Bayes or keyword guess is
-  always Check: it never notifies and never starts ticked in the bulk sheet (a Ready one is listed unticked).
-
-**Suggested description** (`DescriptionGuesser`). Each capture also gets a guessed Description from every
-Transaction of its type, by merchant, amount, time of day and weekday. A merchant seen before outweighs
-everything: only its own Descriptions are ranked, and amount and time decide between them (₹80 at 1pm is
-"Lunch", ₹30 at 4:30pm is "Tea"). With no history for the merchant, a Description is guessed only when
-several close Transactions agree. The top guess fills the card's title in italics, marked "Suggested title",
-and up to two alternatives show as chips; tapping one replaces the title. The bank's own text and "Payment"
-are never guessed. A saved rename wins over the guess until the merchant has had different Descriptions;
-from then on the guess is the title and the rename one of its chips. Confirming with a guessed Description
-(or a chip) doesn't rename the merchant. It never changes the Confidence band.
+  always Check: it never starts ticked in the bulk sheet (a Ready one is listed unticked).
 
 **Re-guessing.** After each Confirm, once its Undo is over (`CaptureRepository.confirm`), and after a kind is
 mapped in Settings, every waiting capture is guessed again (`CaptureIngestor.reguessPending`). Only the guesses
-stored on the capture change: its suggested type and Category (or Transfer and other Account), the Suggested
-description and the Account guess. What the user picked or typed on a card, including switching it to a
+stored on the capture change: its suggested type and Category (or Transfer and other Account) and the
+Account guess. What the user picked or typed on a card, including switching it to a
 Transfer, lives in the inbox until Confirm, so it always wins, and a pass with no suggestion keeps the one
-already there, unless its Category is no longer one of the user's. The guesses, why text and alternatives are kept in the capture's `traceJson`
+already there, unless its Category is no longer one of the user's. The guesses and why text are kept in the capture's `traceJson`
 (`CaptureTrace`), so no table changed. A merged capture is re-guessed from all its Alerts.
 
 **Merchant rules** (`MerchantRuleLearner`), keyed by merchant and **direction** (`DEBIT` or `CREDIT`, as the
@@ -332,17 +314,15 @@ rules became `DEBIT` and Income rules `CREDIT`.
 | Origin | How it arises | What happens to it |
 | --- | --- | --- |
 | `CANDIDATE` | First confirmation of a merchant | Tracks consecutive identical outcomes. Never matched |
-| `LEARNED` | Three identical outcomes in a row | Deleted after two overrides in a row |
+| `LEARNED` | Three identical outcomes in a row | A `CANDIDATE` for the new outcome after two overrides in a row |
 | `USER` | "Always use X for Y" ticked on Confirm | Never changed automatically |
 
-Confirming from a notification or in bulk never saves a `USER` rule.
+Confirming in bulk never saves a `USER` rule.
 
-A rule also keeps a **description**: what the user renamed the merchant to on Confirm. Confirming with the
-bank's own text clears it. A capture's title is that description, else the bank's merchant text, else
-"Payment" or "Money received"; it is looked up when shown or confirmed (`CaptureRepository.titleFor`), never
-copied onto the capture, so a rename retitles captures already waiting. A `LEARNED` rule with a description
-that would be deleted after two overrides goes back to `CANDIDATE` instead, so the rename outlives the
-Category. Renaming never changes which rule or Category a capture matches.
+A rule never learns a Description. Before v1.10.0 it kept the name the user gave the merchant; those names are
+still stored (the `description` column) but never shown or changed, and only help R2 find that merchant's past
+Transactions. A capture's title is always the bank's or UPI app's merchant text, else "Payment" or "Money
+received" (`displayTitle`).
 
 ## 7. Accounts
 
@@ -358,27 +338,14 @@ Accounts whose digits aren't aliased yet is saved without pairing, and its other
 **Account guess** (`AccountGuesser`). When the digits have no alias but the alert came from a bank's own app
 (HDFC, Axis or City Union Bank, not a UPI app or an SMS) and every alias seen on that bank's alerts points to
 the same one Account, the card suggests it, shown as "HDFC Savings?". It is only a suggestion: the capture's
-Account stays unknown, so it never notifies and isn't ticked in bulk, and the alias is saved only when the
+Account stays unknown, so it isn't ticked in bulk, and the alias is saved only when the
 user confirms.
 
-## 8. The notification
+## 8. Notifications
 
-`CaptureNotifier` posts for a capture that is High confidence **and** has a known Account, and that doesn't
-match a Transaction already in the Ledger, nothing else. A Transfer rule (R1 with Transfer and an other Account)
-also needs that other Account to exist and differ from the capture's own.
-
-- The lock screen shows "A captured transaction is waiting"; the amount and merchant appear only once unlocked.
-  Unlocked, a Transfer reads "Transfer ₹5,000 to HDFC Credit Card" ("from" for a credit), then the capture's
-  title and its own Account.
-- **Confirm** is marked as needing authentication (`setAuthenticationRequired`), so Android asks for an unlock
-  first. It saves only what the capture
-  already suggests, with the capture's title (its rename or Suggested description) as the Description, and
-  never with a guessed Account. A Transfer is saved from its Account to the rule's (for a debit) and pairs its
-  other half exactly as the inbox's Confirm does. With no Category (or other Account) or Account, or once the
-  capture matches a Transaction in the Ledger, it does nothing and the capture stays in the inbox.
-- **Not mine** dismisses the capture.
-- Tapping the notification opens the app normally, so the app lock still applies before anything is shown.
-- It is cancelled when the capture is resolved in the inbox.
+A captured payment posts no notification of its own. Until v1.10.0 a High-confidence one offered Confirm and Not
+mine, which saved it without the user's Description, so it was removed (ADR-0014); its channel is deleted on
+start, which also clears one still showing after the update.
 
 ## 9. Unparsed and Not-a-payment alerts
 
@@ -434,10 +401,9 @@ with those, and a recurring one is worth a phrase in `NotAPayment`.
 ## 11. Testing
 
 - **Unit tests** (`./gradlew test`) cover the parsers against real alert text, the normaliser, keywords,
-  categorization, rule learning, dates and the notification text. At the time of writing: 204.
-- **Device tests** (`./gradlew connectedDebugAndroidTest`) run the real flow against SQLite and the real
-  notification: ingest, confirm, learn, dedupe, dating, unparsed alerts, and the notification's actions and
-  privacy. At the time of writing: 54. Gradle's runner uninstalls the debug app afterwards, which also
+  categorization, rule learning, dates and what a card needs before it can be confirmed.
+- **Device tests** (`./gradlew connectedDebugAndroidTest`) run the real flow against SQLite:
+  ingest, confirm, learn, dedupe, dating and unparsed alerts. Gradle's runner uninstalls the debug app afterwards, which also
   deletes its data. To keep the data, install both APKs and run
   `adb shell am instrument -w <package>.debug.test/androidx.test.runner.AndroidJUnitRunner`.
 - **Trying it without a payment** (debug builds only): post a notification as the adb shell, for example
@@ -473,15 +439,12 @@ Deliberate omissions and gaps, so nobody assumes otherwise:
   ledger may want a cached model.
 - **Transfers.** A Suggested Transfer needs an Account alias on at least one side
   ([ADR-0006](adr/0006-transfer-suggestions-require-an-own-account-signal.md)), so a Transfer between two
-  Accounts whose digits aren't aliased yet shows as two captures. Split has no Undo, and only To review
-  suggests: the notification offers a Transfer only when a saved rule says so. A Transfer confirmed from the
-  notification pairs only a capture whose digits are already the other Account's alias.
+  Accounts whose digits aren't aliased yet shows as two captures. Split has no Undo.
 - **Ledger edits teach** (`LedgerEditLearner`, wrapped around `ExpenseRepository.update` and the Ledger's batch
   Change category). Changing the type or Category of a Transaction that came from a capture (a Confirm or a
   Link, by `confirmedExpenseId`; a Transfer's PAIRED half doesn't count) records an override, or a confirmation,
   on that merchant's rule, exactly as a Confirm with that outcome would; for a Transfer a new other Account is a
-  new outcome. Amount, date, Account and Description edits teach nothing, and a Ledger edit never renames the
-  merchant. A Sheet pull that changes a Category doesn't teach. Learning is best effort, each rule updated in its own Room transaction after the edit: it never fails the
+  new outcome. Amount, date, Account and Description edits teach nothing, and neither does a Sheet pull that changes a Category. Learning is best effort, each rule updated in its own Room transaction after the edit: it never fails the
   edit, and changing a Transaction back counts as one more decision, not an undo.
 - **Linking.** Only Transactions dated in the last 35 days are offered, and only the best match: there is
   no picker for "2 other matches", no Unlink, and a link never corrects the Transaction's date or amount to
@@ -495,8 +458,5 @@ Deliberate omissions and gaps, so nobody assumes otherwise:
   starts them again.
 - **Late or dismissed alerts.** An alert dismissed from the shade before access was on is gone. Only Google
   Messages is watched for SMS; another messaging app would have to be added to `CaptureApps`.
-- **Locked-phone behaviour wasn't exercised on hardware.** Every on-phone check of the notification's buttons
-  was done with the phone unlocked. The unlock requirement and the generic lock-screen text come from how the
-  notification is built, which a device test inspects, but nobody has watched Android enforce them.
 - **Phone makers** that aggressively stop background services can stop the listener. Reconnecting re-reads the shade,
   which recovers what is still there.

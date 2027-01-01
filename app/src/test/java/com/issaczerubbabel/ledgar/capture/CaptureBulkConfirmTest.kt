@@ -3,7 +3,6 @@ package com.issaczerubbabel.ledgar.capture
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.issaczerubbabel.ledgar.capture.notify.CaptureNotifier
 import com.issaczerubbabel.ledgar.data.local.SheetSyncDatabase
 import com.issaczerubbabel.ledgar.data.local.entity.AccountRecord
 import com.issaczerubbabel.ledgar.data.local.entity.CapturedTransaction
@@ -12,6 +11,7 @@ import com.issaczerubbabel.ledgar.data.repository.CaptureRepositoryImpl
 import com.issaczerubbabel.ledgar.data.repository.UndoableActions
 import com.issaczerubbabel.ledgar.util.TransactionType
 import com.issaczerubbabel.ledgar.viewmodel.CaptureInbox
+import com.issaczerubbabel.ledgar.viewmodel.CaptureRowEdit
 import com.issaczerubbabel.ledgar.viewmodel.CaptureRowUi
 import com.issaczerubbabel.ledgar.viewmodel.CaptureRows
 import kotlinx.coroutines.runBlocking
@@ -68,7 +68,7 @@ class CaptureBulkConfirmTest {
 
     /** The waiting cards, as To review builds them. */
     private suspend fun pending(): List<CaptureRowUi> =
-        listOf(high, check, low).map { CaptureRows.build(db.captureDao().getById(it.id)!!, null, emptyMap(), setOf(hdfc)) }
+        listOf(high, check, low).map { CaptureRows.build(db.captureDao().getById(it.id)!!, CaptureRowEdit(description = "Dinner"), setOf(hdfc)) }
 
     private lateinit var high: CapturedTransaction
     private lateinit var check: CapturedTransaction
@@ -76,7 +76,6 @@ class CaptureBulkConfirmTest {
 
     private fun TestScope.confirmer(actions: UndoableActions) = CaptureConfirmer(
         repo, actions,
-        CaptureNotifier(ApplicationProvider.getApplicationContext(), db.captureDao(), db.accountDao(), repo),
         ReminderPreferences(ApplicationProvider.getApplicationContext())
     )
 

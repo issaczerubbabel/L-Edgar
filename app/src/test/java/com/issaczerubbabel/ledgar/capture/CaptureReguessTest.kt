@@ -103,34 +103,6 @@ class CaptureReguessTest {
         assertEquals("Food", reguessed.suggestedCategory)
         assertEquals("R2", reguessed.decidedBy)
         assertEquals(ConfidenceBand.CHECK, ConfidenceBand.of(reguessed.confidence, true))
-        assertEquals("Lunch", trace(waiting).descriptionGuess)
-        assertEquals("Lunch", repository.titleFor(reguessed))
-    }
-
-    @Test
-    fun lunchAndTeaAtOneMerchantAreToldApartByAmountAndTime() = runBlocking {
-        confirm(alert(80, "13:00"), "Food", "Lunch")
-        confirm(alert(30, "16:30"), "Snacks", "Tea")
-
-        val lunch = alert(80, "12:50")
-        val tea = alert(30, "16:40")
-
-        assertEquals("Lunch", trace(lunch).descriptionGuess)
-        assertEquals(listOf("Tea"), trace(lunch).descriptionAlternatives)
-        // "Tea" was typed last, so it is the merchant's rename, but this merchant is described per payment.
-        assertEquals("Lunch", repository.titleFor(db.captureDao().getById(lunch)!!))
-        assertEquals("Tea", repository.titleFor(db.captureDao().getById(tea)!!))
-    }
-
-    @Test
-    fun keepingTheSuggestedDescriptionDoesNotRenameTheMerchant() = runBlocking {
-        confirm(alert(80, "13:00"), "Food", "Lunch")
-        confirm(alert(30, "16:30"), "Snacks", "Tea")
-        val lunch = alert(80, "12:50")
-
-        confirm(lunch, "Food", "Lunch")
-
-        assertEquals("Tea", db.merchantRuleDao().get("OFFICE CANTEEN", "DEBIT")!!.description)
     }
 
     @Test
@@ -170,13 +142,12 @@ class CaptureReguessTest {
     }
 
     @Test
-    fun aRuleNamingARemovedCategoryIsNeverHighAndNeverNotifies() = runBlocking {
+    fun aRuleNamingARemovedCategoryIsNeverHigh() = runBlocking {
         saveRule("Canteen") // renamed to Food in the Sheet since
 
         val captured = captured(80, "12:50")
 
         assertEquals(ConfidenceBand.LOW, captured.band)
-        assertFalse(captured.shouldNotify)
         assertNull(db.captureDao().getById(captured.id)!!.suggestedCategory)
         assertEquals("R11 · Saved rule's Category Canteen no longer exists", trace(captured.id).whyText)
     }
@@ -185,7 +156,7 @@ class CaptureReguessTest {
     fun aWaitingCaptureLosesARulesCategoryOnTheNextPassOnceItIsRemoved() = runBlocking {
         saveRule("Snacks")
         val waiting = captured(80, "12:50")
-        assertTrue("a current Category is High and notifies", waiting.shouldNotify)
+        assertEquals("a current Category is High", ConfidenceBand.HIGH, waiting.band)
 
         removeCategory("Snacks")
         ingestor.reguessPending()
@@ -206,7 +177,7 @@ class CaptureReguessTest {
         val rule = db.merchantRuleDao().get("OFFICE CANTEEN", "DEBIT")!!
         assertEquals("Food", rule.category)
         assertEquals(MerchantRuleOrigin.LEARNED, rule.origin)
-        assertEquals("the rename is kept", "Lunch", rule.description)
+        assertNull("what the user typed never names the merchant", rule.description)
         val next = captured(90, "13:30")
         assertEquals(ConfidenceBand.HIGH, next.band)
         assertEquals("Food", db.captureDao().getById(next.id)!!.suggestedCategory)

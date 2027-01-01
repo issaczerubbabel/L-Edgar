@@ -1,6 +1,7 @@
 package com.issaczerubbabel.ledgar
 
 import android.app.Application
+import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.issaczerubbabel.ledgar.data.repository.RecurringRepository
@@ -53,5 +54,12 @@ class SheetSyncApp : Application(), Configuration.Provider {
         // install restoring device backup data, for instance). A no-op the rest of the time:
         // AlarmManager alarms otherwise survive the app's own process restarting.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { reminderScheduler.reschedule() }
+        // The notification that confirmed a capture without a Description is gone (ADR-0014).
+        // Deleting its channel also clears one an older version left showing.
+        NotificationManagerCompat.from(this).deleteNotificationChannel(OLD_CAPTURE_CHANNEL_ID)
+    }
+
+    private companion object {
+        const val OLD_CAPTURE_CHANNEL_ID = "capture_confirmations"
     }
 }

@@ -2,12 +2,10 @@ package com.issaczerubbabel.ledgar.capture
 
 import androidx.room.withTransaction
 import com.issaczerubbabel.ledgar.capture.categorize.AccountGuesser
-import com.issaczerubbabel.ledgar.capture.categorize.CaptureFacts
 import com.issaczerubbabel.ledgar.capture.categorize.Categorization
 import com.issaczerubbabel.ledgar.capture.categorize.CategorizationPipeline
 import com.issaczerubbabel.ledgar.capture.categorize.ConfidenceBand
 import com.issaczerubbabel.ledgar.capture.categorize.HistoryPredictor
-import com.issaczerubbabel.ledgar.capture.categorize.MerchantNormalizer
 import com.issaczerubbabel.ledgar.capture.pair.AlertFacts
 import com.issaczerubbabel.ledgar.capture.pair.AlertSeen
 import com.issaczerubbabel.ledgar.capture.pair.LedgerMatchFinder
@@ -49,22 +47,18 @@ sealed interface IngestResult {
     data object Unparsed : IngestResult
     data object Duplicate : IngestResult
 
-    /**
-     * [shouldNotify] is true only for a High-confidence capture whose Account is already known (and,
-     * for a Transfer rule, its other Account) and that doesn't look like a Transaction already in the Ledger.
-     */
-    data class Captured(val id: Long, val band: ConfidenceBand, val shouldNotify: Boolean) : IngestResult
+    /** A new capture, waiting in To review. */
+    data class Captured(val id: Long, val band: ConfidenceBand) : IngestResult
 
     /**
      * The Alert joined capture [id], waiting for the same payment from another Alert source
-     * (ADR-0012). [shouldNotify] only when the merge first made it worth a notification, so a
-     * payment notifies once, not once per Alert.
+     * (ADR-0012).
      */
-    data class Merged(val id: Long, val band: ConfidenceBand, val shouldNotify: Boolean) : IngestResult
+    data class Merged(val id: Long, val band: ConfidenceBand) : IngestResult
 
     /**
      * The Alert repeats capture [id], already confirmed, linked, paired or dismissed. It is kept
-     * with it quietly: no new card, no notification, and the Transaction is never edited (ADR-0005).
+     * with it quietly: no new card, and the Transaction is never edited (ADR-0005).
      */
     data class AttachedLate(val id: Long) : IngestResult
 }
@@ -87,8 +81,8 @@ fun interface SamePaymentSplitter {
 /**
  * Turns one raw alert into a pending Captured transaction: parse, drop repeats, join the capture
  * of the same payment from another Alert source (ADR-0012) or start one, resolve the Account,
- * guess its Category, Description and (when the digits are unknown) Account, store. It never
- * creates a Transaction (ADR-0005); only Confirm does.
+ * guess its Category and (when the digits are unknown) Account, store. It never creates a
+ * Transaction (ADR-0005); only Confirm does. Its Description is left to the user (ADR-0014).
  */
 class CaptureIngestor @Inject constructor(
     private val database: SheetSyncDatabase,
@@ -157,13 +151,13 @@ class CaptureIngestor @Inject constructor(
     /** A new payment: a capture of its own. */
     private suspend fun store(alert: CaptureAlert, reading: ReadAlert, inputs: Inputs): IngestResult {
         val row = newCapture(alert, reading, inputs)
-        // A payment already logged by hand waits quietly as a POSSIBLE_DUPLICATE: no Confirm from the shade (#125).
+        // A payment already logged by hand waits as a POSSIBLE_DUPLICATE (#125).
         val alreadyLogged = ledgerMatches.find(row) != null
         val stored = if (alreadyLogged) row.copy(status = "POSSIBLE_DUPLICATE") else row
         val id = captureDao.insert(stored)
         if (id == -1L) return IngestResult.Duplicate
         captureDao.insertAlert(alert.copy(captureId = id))
-        return IngestResult.Captured(id, stored.band(), stored.isNotifiable())
+        return IngestResult.Captured(id, stored.band())
     }
 
     /**
@@ -179,7 +173,7 @@ class CaptureIngestor @Inject constructor(
         val alreadyLogged = ledgerMatches.find(rebuilt) != null
         val updated = if (rebuilt.status == "PENDING" && alreadyLogged) rebuilt.copy(status = "POSSIBLE_DUPLICATE") else rebuilt
         captureDao.update(updated)
-        return IngestResult.Merged(capture.id, updated.band(), updated.isNotifiable() && !capture.isNotifiable())
+        return IngestResult.Merged(capture.id, updated.band())
     }
 
     /** The capture [alert] repeats from another Alert source, in any status, or null for a new payment. */
@@ -351,24 +345,17 @@ class CaptureIngestor @Inject constructor(
     private suspend fun categories(optionType: String) = dropdownOptions.getOptionsByType(optionType).first().map { it.name }
 
     /**
-     * The Category (R1, R2, Naive Bayes, R7), the Suggested description and the Account guess. A
-     * Merchant rule is looked up under the best payee, then the bank's own text (ADR-0012).
+     * The Category (R1, R2, Naive Bayes, R7) and the Account guess. A Merchant rule is looked up under the best payee, then the bank's own text (ADR-0012).
      */
     private suspend fun guess(facts: MergedFacts, accountId: Long?, inputs: Inputs): Pair<Categorization, CaptureTrace> {
         val parsed = facts.parsed
         val at = LocalDateTime.ofInstant(Instant.ofEpochMilli(facts.txnTime), ZoneId.systemDefault())
         val result = pipeline.categorize(parsed, inputs.mapping, inputs.categoriesByType, inputs.predictor, at, alsoKnownAs = facts.bankMerchantRaw)
-        val description = inputs.predictor.describe(
-            CaptureFacts(result.merchantNorm, result.type, parsed.amount, at),
-            // The card shows the bank's text anyway, so it is no guess.
-            ignore = listOfNotNull(parsed.merchantRaw, facts.bankMerchantRaw)
-        )
         // Only a bank's own app suggests an Account, from the aliases seen on its alerts.
         val guessedAccount = if (accountId != null) null else facts.bankSender?.let { sender ->
             AccountGuesser.guess(isBankApp = CaptureApps.isBankApp(sender), accountsAliasedForBank = history.accountsAliasedForSender(sender))
         }
-        val bankName = MerchantNormalizer.normalize(facts.bankMerchantRaw).norm.takeIf { it.isNotBlank() && it != result.merchantNorm }
-        return result to CaptureTrace.of(result, description, guessedAccount).copy(alsoKnownAs = bankName)
+        return result to CaptureTrace.of(result, guessedAccount)
     }
 
     /**
@@ -403,15 +390,6 @@ private fun CapturedTransaction.firstAlert() = CaptureAlert(
 private fun CapturedTransaction.band() =
     ConfidenceBand.of(confidence, suggestedCategory != null || suggestedToAccountId != null)
 
-/**
- * Worth a notification: waiting as PENDING (not a possible duplicate), High confidence, the
- * Account known and, for a Transfer rule, an other Account that isn't this one (#143).
- */
-private fun CapturedTransaction.isNotifiable(): Boolean {
-    val outcomeKnown = suggestedType != TransactionType.TRANSFER || (suggestedToAccountId != null && suggestedToAccountId != accountId)
-    return status == "PENDING" && band() == ConfidenceBand.HIGH && accountId != null && outcomeKnown
-}
-
 /** [facts] written onto the capture: the amount, date, payee, Account and reference its Alerts give together. */
 private fun CapturedTransaction.withFacts(facts: MergedFacts, result: Categorization, accountId: Long?) = copy(
     txnTime = facts.txnTime,
@@ -433,8 +411,8 @@ private fun CapturedTransaction.keptApartFrom(sources: Set<AlertSource>): Captur
  * A waiting capture with a new pass of guesses. A pass with neither a Category nor a Transfer's
  * other Account keeps the suggestion already there (and what explained it), so re-guessing never
  * takes a suggestion away, unless its Category is no longer one of the user's [categoriesByType]
- * (a stale rule's High guess, say): that one goes. The Suggested description and the Account guess
- * always follow the new pass. A type, Category or Account the user picked lives in the inbox,
+ * (a stale rule's High guess, say): that one goes. The Account guess
+ * always follows the new pass. A type, Category or Account the user picked lives in the inbox,
  * never here; a Split ([CaptureTrace.splitFromTransfer]) and Not the same payment
  * ([CaptureTrace.keptApartFrom]) are kept.
  */

@@ -168,12 +168,6 @@ class CaptureSamePaymentTest {
         assertEquals("Investments", capture.suggestedCategory)
         assertEquals("R1", capture.decidedBy)
 
-        // The rename saved under the bank's text still titles the card.
-        db.merchantRuleDao().upsert(
-            db.merchantRuleDao().get(MerchantNormalizer.normalize("ACME BROKING LTD").norm, "DEBIT")!!.copy(description = "SIP")
-        )
-        assertEquals("SIP", repository.titleFor(capture))
-
         // A re-guess reads every Alert again, so it still agrees.
         ingestor.reguessPending()
         assertEquals("Investments", pending().single().suggestedCategory)
@@ -195,26 +189,6 @@ class CaptureSamePaymentTest {
         assertEquals(2, alertsOf(id).size)
         // Read again from the shade, it is still only a repeat.
         assertEquals(IngestResult.Duplicate, googlePay(PAID_YOU, T0 + MINUTE))
-    }
-
-    @Test
-    fun aPaymentNotifiesOnceNotOncePerAlert() = runBlocking {
-        rule("SHOP", "DEBIT", TransactionType.EXPENSE, "Investments")
-        val first = sms(hdfcSent("111111111111"), T0) as IngestResult.Captured
-        assertTrue(first.shouldNotify)
-
-        val merged = ingestor.ingest(CaptureSource.NOTIFICATION, "HDFC Bank", hdfcSent("111111111111"), T0 + 2_000) as IngestResult.Merged
-        assertFalse(merged.shouldNotify)
-    }
-
-    @Test
-    fun theBanksAlertCanMakeAMergeWorthItsFirstNotification() = runBlocking {
-        rule("A B KUMAR", "CREDIT", TransactionType.INCOME, "Gifts")
-        val alone = googlePay(PAID_YOU, T0) as IngestResult.Captured
-        assertFalse("Google Pay never names the Account", alone.shouldNotify)
-
-        val merged = sms(HDFC_CREDIT, T0 + 2_000) as IngestResult.Merged
-        assertTrue(merged.shouldNotify)
     }
 
     @Test

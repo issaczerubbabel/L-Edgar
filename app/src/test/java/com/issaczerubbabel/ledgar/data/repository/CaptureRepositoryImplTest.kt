@@ -3,7 +3,6 @@ package com.issaczerubbabel.ledgar.data.repository
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.issaczerubbabel.ledgar.capture.notify.CaptureActionHandler
 import com.issaczerubbabel.ledgar.data.local.SheetSyncDatabase
 import com.issaczerubbabel.ledgar.data.local.entity.AccountRecord
 import com.issaczerubbabel.ledgar.data.local.entity.CapturedTransaction
@@ -70,58 +69,32 @@ class CaptureRepositoryImplTest {
         repo.confirm(capture.id, CaptureEdits(TransactionType.EXPENSE, category, accountId, description))
 
     @Test
-    fun confirmingWithAnEditedDescriptionWritesItAndRemembersItOnTheMerchantRule() = runBlocking {
+    fun theTypedDescriptionLandsOnTheTransactionAndNeverOnTheMerchantRule() = runBlocking {
         val first = capture()
 
-        val expenseId = confirm(first, "Instamart")
+        val expenseId = confirm(first, "  Milk and eggs ")
 
-        assertEquals("Instamart", db.expenseDao().getById(expenseId!!)!!.description)
-        assertEquals("Instamart", db.merchantRuleDao().get("SWIGGY INSTAMART", "DEBIT")!!.description)
+        assertEquals("Milk and eggs", db.expenseDao().getById(expenseId!!)!!.description)
+        val rule = db.merchantRuleDao().get("SWIGGY INSTAMART", "DEBIT")!!
+        assertNull(rule.description)
+        assertEquals("the Category is still learned", "Groceries", rule.category)
     }
 
     @Test
-    fun theNextCaptureFromTheSameMerchantStartsWithTheRename() = runBlocking {
-        confirm(capture(), "Instamart")
-        val next = capture(amount = 120.0)
+    fun withoutADescriptionNothingIsSavedAndTheCaptureKeepsWaiting() = runBlocking {
+        val waiting = capture()
 
-        assertEquals("Instamart", repo.titleFor(next))
-        assertEquals(mapOf(MerchantRuleKey("SWIGGY INSTAMART", "DEBIT") to "Instamart"), repo.observeRenames().first())
+        assertNull(confirm(waiting, ""))
+        assertNull(confirm(waiting, "   "))
+        assertNull(repo.confirm(waiting.id, CaptureEdits(TransactionType.INCOME, "Gifts", accountId, "")))
+
+        assertEquals("PENDING", db.captureDao().getById(waiting.id)!!.status)
+        assertTrue(db.expenseDao().getAllRecordsSnapshot().isEmpty())
+        assertNull("nothing is learned either", db.merchantRuleDao().get("SWIGGY INSTAMART", "DEBIT"))
     }
 
     @Test
-    fun aRenameAlsoRetitlesCapturesAlreadyWaiting() = runBlocking {
-        val waiting = capture(amount = 120.0)
-        assertEquals("SWIGGY*BLR INSTAMART", repo.titleFor(waiting))
-
-        confirm(capture(), "Instamart")
-
-        assertEquals("Instamart", repo.titleFor(waiting))
-    }
-
-    @Test
-    fun aLaterRenameReplacesTheEarlierOne() = runBlocking {
-        confirm(capture(), "Instamart")
-        confirm(capture(amount = 50.0), "Swiggy Instamart")
-
-        assertEquals("Swiggy Instamart", repo.titleFor(capture(amount = 1.0)))
-    }
-
-    @Test
-    fun confirmingWithTheBanksTextClearsTheRename() = runBlocking {
-        confirm(capture(), "Instamart")
-        confirm(capture(amount = 50.0), "SWIGGY*BLR INSTAMART")
-
-        assertNull(db.merchantRuleDao().get("SWIGGY INSTAMART", "DEBIT")!!.description)
-        assertEquals("SWIGGY*BLR INSTAMART", repo.titleFor(capture(amount = 1.0)))
-    }
-
-    @Test
-    fun aCaptureWithoutAMerchantFallsBackToAPlainTitle() = runBlocking {
-        assertEquals("Payment", repo.titleFor(capture(merchantRaw = null, merchantNorm = null)))
-    }
-
-    @Test
-    fun aRenameSurvivesTheLearnedCategoryBeingDropped() = runBlocking {
+    fun aNameSavedBeforeIsKeptAndStillFindsThatMerchantsPastTransactions() = runBlocking {
         db.merchantRuleDao().upsert(
             MerchantRule(
                 "SWIGGY INSTAMART", "DEBIT", "Groceries", TransactionType.EXPENSE, origin = MerchantRuleOrigin.LEARNED,
@@ -129,18 +102,13 @@ class CaptureRepositoryImplTest {
             )
         )
 
-        // The second override in a row would delete a learned rule.
-        confirm(capture(), "Instamart", category = "Food")
+        confirm(capture(), "Snacks for the match", category = "Food")
 
-        val rule = db.merchantRuleDao().get("SWIGGY INSTAMART", "DEBIT")
-        assertNotNull("the rule is kept for its description", rule)
-        assertEquals(MerchantRuleOrigin.CANDIDATE, rule!!.origin)
-        assertEquals("Instamart", rule.description)
-        assertEquals("Instamart", repo.titleFor(capture(amount = 1.0)))
+        assertEquals("Instamart", db.merchantRuleDao().get("SWIGGY INSTAMART", "DEBIT")!!.description)
     }
 
     @Test
-    fun aUserRuleKeepsItsCategoryButTakesTheRename() = runBlocking {
+    fun aUserRuleIsNotChangedByAConfirm() = runBlocking {
         db.merchantRuleDao().upsert(
             MerchantRule("SWIGGY INSTAMART", "DEBIT", "Groceries", TransactionType.EXPENSE, origin = MerchantRuleOrigin.USER, updatedAt = 0)
         )
@@ -150,7 +118,7 @@ class CaptureRepositoryImplTest {
         val rule = db.merchantRuleDao().get("SWIGGY INSTAMART", "DEBIT")!!
         assertEquals("Groceries", rule.category)
         assertEquals(MerchantRuleOrigin.USER, rule.origin)
-        assertEquals("Instamart", rule.description)
+        assertNull(rule.description)
     }
 
     @Test
@@ -173,15 +141,4 @@ class CaptureRepositoryImplTest {
         assertTrue(captures.all { db.captureDao().getById(it.id)!!.status == "CONFIRMED" })
     }
 
-    @Test
-    fun theNotificationsConfirmUsesTheRenamedTitle() = runBlocking {
-        confirm(capture(), "Instamart")
-        val next = capture(amount = 120.0)
-        val handler = CaptureActionHandler(db.captureDao(), repo, ReminderPreferences(ApplicationProvider.getApplicationContext()))
-
-        assertTrue(handler.confirm(next.id))
-
-        val expenseId = db.captureDao().getById(next.id)!!.confirmedExpenseId!!
-        assertEquals("Instamart", db.expenseDao().getById(expenseId)!!.description)
-    }
 }

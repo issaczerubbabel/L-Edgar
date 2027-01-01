@@ -71,13 +71,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.horizontalScroll
@@ -498,7 +502,7 @@ private fun DayHeader(day: CaptureDay, today: LocalDate, onConfirmDay: () -> Uni
 
 /**
  * A capture as a compact row, or in full while [expanded]. Either way it confirms when swiped right
- * and dismisses when swiped left. A row still missing its Category or Account springs back instead
+ * and dismisses when swiped left. A row still missing its Description, Category or Account springs back instead
  * and opens in full, with what's missing highlighted: nothing confirms half-filled (ADR-0005).
  */
 @Composable
@@ -539,7 +543,9 @@ private fun SwipeableCaptureCard(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var highlightMissing by remember { mutableStateOf(false) }
-    var editingTitle by rememberSaveable { mutableStateOf(false) }
+    // While typing, a sideways drag selects text instead of swiping the card.
+    var typing by remember { mutableStateOf(false) }
+    var focusDescription by remember { mutableStateOf(false) }
 
     // A tick as the swipe passes the point where letting go acts.
     LaunchedEffect(state.targetValue) {
@@ -551,11 +557,12 @@ private fun SwipeableCaptureCard(
             highlightMissing = false
         }
     }
-    // A collapsed row has no title field to be editing.
-    LaunchedEffect(expanded) { if (!expanded) editingTitle = false }
+    // A collapsed row has no Description field to be typing in.
+    LaunchedEffect(expanded) { if (!expanded) typing = false }
 
     val showMissing = {
         highlightMissing = true
+        if (row.needsDescription) focusDescription = true
         onExpand()
     }
     val confirmOrShowMissing = {
@@ -573,7 +580,7 @@ private fun SwipeableCaptureCard(
             add(CustomAccessibilityAction("Confirm") { confirmOrShowMissing(); true })
         }
         add(CustomAccessibilityAction("Dismiss") { onDismiss(); true })
-        add(CustomAccessibilityAction("Edit description") { onExpand(); editingTitle = true; true })
+        add(CustomAccessibilityAction("Edit description") { onExpand(); focusDescription = true; true })
         add(CustomAccessibilityAction("Edit in full") { onEdit(); true })
         onNotSamePayment?.let { split -> add(CustomAccessibilityAction("Not the same payment, split into separate captures") { split(); true }) }
     }
@@ -582,7 +589,7 @@ private fun SwipeableCaptureCard(
         state = state,
         // The compact row carries the actions itself, as the one stop TalkBack makes on it.
         modifier = modifier.semantics { if (expanded) customActions = actions },
-        gesturesEnabled = !editingTitle,
+        gesturesEnabled = !typing,
         onDismiss = { direction ->
             when (direction) {
                 SwipeToDismissBoxValue.StartToEnd -> {
@@ -620,8 +627,9 @@ private fun SwipeableCaptureCard(
                 validCategories = validCategories,
                 validAccountIds = validAccountIds,
                 highlightMissing = highlightMissing,
-                editingTitle = editingTitle,
-                onEditingTitleChange = { editingTitle = it },
+                focusDescription = focusDescription,
+                onDescriptionFocused = { focusDescription = false },
+                onTypingChange = { typing = it },
                 onCollapse = onToggleExpanded,
                 onPickCategory = onPickCategory,
                 onPickAccount = onPickAccount,
@@ -690,8 +698,8 @@ private fun RowPill(text: String, missing: Boolean, guess: Boolean = false) {
 }
 
 /**
- * The collapsed capture: band dot, title (italic while it's the Suggested description), the
- * Category and Account as pills, and the amount. Tapping opens it in full. TalkBack reads it as one
+ * The collapsed capture: band dot, the merchant, what the user typed or
+ * that a Description is needed, the Category and Account as pills, and the amount. Tapping opens it in full. TalkBack reads it as one
  * sentence and offers the swipe actions as custom actions.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -733,11 +741,15 @@ private fun CompactCaptureRow(
                 Text(
                     row.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontStyle = if (row.titleIsGuess) FontStyle.Italic else FontStyle.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (row.needsDescription) {
+                        RowPill("Add description", missing = true)
+                    } else if (row.description.isNotBlank()) {
+                        RowPill(row.description.trim(), missing = false)
+                    }
                     if (row.isTransfer) {
                         RowPill(otherSideLabel(row, otherAccountName), missing = row.otherAccountId == null)
                     } else {
@@ -804,7 +816,7 @@ private fun SwipeBackground(
                 links -> "Link"
                 marksSplitPaid -> "Mark paid"
                 canConfirm -> "Confirm"
-                else -> "Pick what's missing first"
+                else -> "Add what's missing first"
             },
             color = when {
                 !confirming -> colors.onError
@@ -826,8 +838,10 @@ private fun CaptureCard(
     validCategories: Set<String>,
     validAccountIds: Set<Long>,
     highlightMissing: Boolean,
-    editingTitle: Boolean,
-    onEditingTitleChange: (Boolean) -> Unit,
+    /** Put the cursor in the Description field once, then call [onDescriptionFocused]. */
+    focusDescription: Boolean,
+    onDescriptionFocused: () -> Unit,
+    onTypingChange: (Boolean) -> Unit,
     onCollapse: () -> Unit,
     onPickCategory: () -> Unit,
     onPickAccount: () -> Unit,
@@ -859,45 +873,23 @@ private fun CaptureCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = if (editingTitle) Alignment.Top else Alignment.CenterVertically) {
-                if (editingTitle) {
-                    TitleField(
-                        row = row,
-                        descriptionUses = descriptionUses,
-                        validCategories = validCategories,
-                        validAccountIds = validAccountIds,
-                        onDescriptionChange = onDescriptionChange,
-                        onDone = { onEditingTitleChange(false) },
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    Text(
-                        row.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        // A Suggested description reads as a guess until the user keeps or edits it.
-                        fontStyle = if (row.titleIsGuess) FontStyle.Italic else FontStyle.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clickable(onClickLabel = "Edit description") { onEditingTitleChange(true) }
-                            .padding(vertical = 12.dp)
-                            .semantics { if (row.titleIsGuess) contentDescription = "Suggested description: ${row.title}" }
-                    )
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    row.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 Text(
                     (if (row.isDebit) "−" else "+") + formatRupeesExact(capture.amount),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = amountColor,
-                    // Level with the text inside the field while editing.
-                    modifier = Modifier.padding(start = 8.dp, top = if (editingTitle) 24.dp else 0.dp)
+                    modifier = Modifier.padding(start = 8.dp)
                 )
-                if (!editingTitle) {
-                    IconButton(onClick = onCollapse) {
-                        Icon(Icons.Filled.ExpandLess, contentDescription = "Collapse")
-                    }
+                IconButton(onClick = onCollapse) {
+                    Icon(Icons.Filled.ExpandLess, contentDescription = "Collapse")
                 }
             }
             Text(
@@ -913,26 +905,17 @@ private fun CaptureCard(
             if (row.match == null) {
                 row.splitRepayment?.let { SplitRepaymentStrip(it) }
             }
-            if (!editingTitle && (row.titleIsGuess || row.descriptionAlternatives.isNotEmpty())) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        if (row.titleIsGuess) "Suggested title" else "Or",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    row.descriptionAlternatives.forEach { alternative ->
-                        SuggestionChip(
-                            onClick = { onDescriptionChange(alternative) },
-                            label = { Text(alternative, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier.semantics { contentDescription = "Use $alternative as the title" }
-                        )
-                    }
-                }
-            }
+            DescriptionField(
+                row = row,
+                descriptionUses = descriptionUses,
+                validCategories = validCategories,
+                validAccountIds = validAccountIds,
+                isMissing = highlightMissing && row.needsDescription,
+                requestFocus = focusDescription,
+                onFocused = onDescriptionFocused,
+                onTypingChange = onTypingChange,
+                onDescriptionChange = onDescriptionChange
+            )
             // The bank's direction stays: a Transfer only decides where the money went or came from.
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 CAPTURE_TYPES.forEachIndexed { index, type ->
@@ -1013,7 +996,7 @@ private fun CaptureCard(
                 ) {
                     Checkbox(checked = row.alwaysUse, onCheckedChange = onAlwaysUseChange)
                     Text(
-                        "Always use ${if (row.isTransfer) "Transfer " + otherSideLabel(row, otherAccountName).replaceFirstChar { it.lowercase() } else row.category} for ${row.merchantTitle}",
+                        "Always use ${if (row.isTransfer) "Transfer " + otherSideLabel(row, otherAccountName).replaceFirstChar { it.lowercase() } else row.category} for ${row.title}",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
@@ -1044,13 +1027,13 @@ private fun CaptureCard(
                 if (onAddToTrip != null) TextButton(onClick = onAddToTrip) { Text("Add to trip") }
                 if (row.match != null) {
                     // Add anyway is today's Confirm; Same one is the safe choice, so it's the filled one.
-                    TextButton(onClick = onConfirm, enabled = row.canConfirm) { Text("Add anyway") }
+                    TextButton(onClick = onConfirm) { Text("Add anyway") }
                     Button(onClick = onLink) { Text("Same one") }
                 } else if (row.splitRepayment != null && onMarkSplitRepayment != null) {
-                    TextButton(onClick = onConfirm, enabled = row.canConfirm) { Text("Add as income") }
+                    TextButton(onClick = onConfirm) { Text("Add as income") }
                     Button(onClick = onMarkSplitRepayment) { Text("Mark paid") }
                 } else {
-                    Button(onClick = onConfirm, enabled = row.canConfirm) { Text("Confirm") }
+                    Button(onClick = onConfirm) { Text("Confirm") }
                 }
             }
         }
@@ -1128,7 +1111,7 @@ private fun TransferSuggestionCard(
                     }
                 }
                 Text(
-                    "${row.bankTitle} · ${credit.bankTitle} · ${dateFormat.format(Instant.ofEpochMilli(row.capture.txnTime).atZone(zone))}",
+                    "${row.title} · ${credit.title} · ${dateFormat.format(Instant.ofEpochMilli(row.capture.txnTime).atZone(zone))}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -1187,55 +1170,77 @@ private fun AlreadyLoggedStrip(match: ExpenseRecord, accounts: List<AccountRecor
 }
 
 /**
- * The card's title as a "Description" field, with Descriptions used before as suggestions. Picking
- * one only fills the title; the card's Category and Account stay as they are. Left empty, the title
- * is the bank's own text, which also stops renaming that merchant.
+ * The Description, in the user's own words: it starts empty and is never guessed (ADR-0014).
+ * Descriptions used before are suggested once they start typing; picking one only fills this field,
+ * so the card's Category and Account stay as they are.
  */
 @Composable
-private fun TitleField(
+private fun DescriptionField(
     row: CaptureRowUi,
     descriptionUses: List<DescriptionUse>,
     validCategories: Set<String>,
     validAccountIds: Set<Long>,
-    onDescriptionChange: (String) -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier
+    isMissing: Boolean,
+    requestFocus: Boolean,
+    onFocused: () -> Unit,
+    onTypingChange: (Boolean) -> Unit,
+    onDescriptionChange: (String) -> Unit
 ) {
-    val text = row.descriptionDraft ?: row.title
+    // Held here and never copied back from [row]: the row is rebuilt off the main thread, so while
+    // typing fast it lags behind and letters would get lost.
+    var field by remember(row.capture.id) { mutableStateOf(TextFieldValue(row.description, TextRange(row.description.length))) }
+    val text = field.text
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
     val suggestions: List<DescriptionSuggestion> = remember(text, descriptionUses, validCategories, validAccountIds) {
         DescriptionSuggestions.suggest(descriptionUses, text, validCategories, validAccountIds, LocalDate.now())
             .filterNot { it.description.equals(text.trim(), ignoreCase = true) }
     }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    LaunchedEffect(requestFocus) {
+        if (requestFocus) {
+            focusRequester.requestFocus()
+            onFocused()
+        }
+    }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedTextField(
-            value = text,
-            onValueChange = onDescriptionChange,
-            label = { Text("Description") },
-            supportingText = if (row.bankTitle != text.trim()) {
-                { Text("Leave empty for the bank's text: ${row.bankTitle}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            value = field,
+            onValueChange = {
+                field = it
+                onDescriptionChange(it.text)
+            },
+            label = { Text(if (row.isTransfer) "Description (optional)" else "Description") },
+            supportingText = if (isMissing) {
+                { Text("Needed to confirm. What was this?") }
             } else null,
+            isError = isMissing,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
+                .onFocusChanged {
+                    focused = it.isFocused
+                    onTypingChange(it.isFocused)
+                }
         )
-        if (suggestions.isNotEmpty()) {
+        if (focused && suggestions.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(suggestions, key = { it.description.lowercase() }) { suggestion ->
                     SuggestionChip(
-                        onClick = { onDescriptionChange(suggestion.description) },
+                        onClick = {
+                            field = TextFieldValue(suggestion.description, TextRange(suggestion.description.length))
+                            onDescriptionChange(suggestion.description)
+                        },
                         label = { Text(suggestion.description, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         modifier = Modifier.semantics { contentDescription = "Use ${suggestion.description}" }
                     )
                 }
             }
         }
-        TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }
     }
 }
 
@@ -1297,10 +1302,9 @@ private fun BulkConfirmSheet(
                         Checkbox(checked = ticked, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                row.title,
+                                row.confirmedAs,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                fontStyle = if (row.titleIsGuess) FontStyle.Italic else FontStyle.Normal,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Text(

@@ -112,7 +112,7 @@ object CaptureInbox {
 
     /** What Confirm saves for each of [rows]; a row still missing something is left out. */
     fun confirmations(rows: List<CaptureRowUi>): List<CaptureConfirmation> =
-        rows.mapNotNull { row -> row.toEdits()?.let { CaptureConfirmation(row.capture, it, row.title) } }
+        rows.mapNotNull { row -> row.toEdits()?.let { CaptureConfirmation(row.capture, it, row.confirmedAs) } }
 
     private val SPOKEN_DAY = DateTimeFormatter.ofPattern("d MMMM")
     private val SPOKEN_HEADING = DateTimeFormatter.ofPattern("EEEE d MMMM")
@@ -162,8 +162,8 @@ object CaptureInbox {
     }
 
     /**
-     * A compact row as one sentence: "Lunch, ₹80, Food, HDFC, check, 12 November". Says what's
-     * missing, a guessed Account, and a possible Ledger match, which the row shows only as marks.
+     * A compact row as one sentence: "Office Canteen, ₹80, Masala dosa, Food, HDFC, check, 12
+     * November". Says what's missing, a guessed Account, and a possible Ledger match, which the row shows only as marks.
      */
     fun spokenLabel(row: CaptureRowUi, accountName: String?, otherAccountName: String?, zone: ZoneId): String {
         val amount = formatRupeesExact(row.capture.amount) + if (row.isDebit) "" else " received"
@@ -187,6 +187,7 @@ object CaptureInbox {
         return listOfNotNull(
             row.title,
             amount,
+            if (row.needsDescription) "needs a description" else row.description.trim().ifEmpty { null },
             outcome,
             account,
             band,

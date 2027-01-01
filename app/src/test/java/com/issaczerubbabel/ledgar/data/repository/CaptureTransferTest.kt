@@ -8,7 +8,6 @@ import com.issaczerubbabel.ledgar.capture.CaptureConfirmer
 import com.issaczerubbabel.ledgar.capture.categorize.CategorizationPipeline
 import com.issaczerubbabel.ledgar.capture.categorize.ConfidenceBand
 import com.issaczerubbabel.ledgar.capture.categorize.KeywordDictionary
-import com.issaczerubbabel.ledgar.capture.notify.CaptureNotifier
 import com.issaczerubbabel.ledgar.capture.pair.TransferPairing
 import com.issaczerubbabel.ledgar.capture.parse.Channel
 import com.issaczerubbabel.ledgar.capture.parse.Direction
@@ -202,7 +201,7 @@ class CaptureTransferTest {
             capture("DEBIT", "1111", hdfc).copy(
                 suggestedType = next.type, suggestedToAccountId = next.transferAccountId, confidence = next.confidence
             ),
-            edit = null, renames = emptyMap(), knownAccountIds = setOf(hdfc, cub), why = null
+            edit = null, knownAccountIds = setOf(hdfc, cub), why = null
         )
         assertEquals("the switch starts on Transfer", TransactionType.TRANSFER, card.type)
         assertEquals(cub, card.otherAccountId)
@@ -221,7 +220,6 @@ class CaptureTransferTest {
 
     private fun TestScope.confirmer(actions: UndoableActions) = CaptureConfirmer(
         repo, actions,
-        CaptureNotifier(ApplicationProvider.getApplicationContext(), db.captureDao(), db.accountDao(), repo),
         ReminderPreferences(ApplicationProvider.getApplicationContext())
     )
 

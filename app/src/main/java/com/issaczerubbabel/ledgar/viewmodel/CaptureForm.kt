@@ -33,8 +33,8 @@ object CaptureForm {
 
     val WAITING = setOf("PENDING", "POSSIBLE_DUPLICATE")
 
-    /** [draft] is the card's unsaved choices, if it had any; [title] is the card's title. */
-    fun prefill(capture: CapturedTransaction, draft: CaptureEdits?, title: String, zone: ZoneId = ZoneId.systemDefault()): CaptureFormFill {
+    /** [draft] is the card's unsaved choices, if it had any. The Description is never filled in for the user. */
+    fun prefill(capture: CapturedTransaction, draft: CaptureEdits?, zone: ZoneId = ZoneId.systemDefault()): CaptureFormFill {
         val suggested = CaptureRows.suggestedType(capture)
         val type = draft?.type ?: suggested
         val onSuggested = type == suggested
@@ -53,7 +53,7 @@ object CaptureForm {
             accountId = accounts.accountId,
             fromAccountId = accounts.fromAccountId,
             toAccountId = accounts.toAccountId,
-            description = draft?.description ?: title,
+            description = draft?.description.orEmpty(),
             amount = draft?.amount ?: capture.amount,
             date = draft?.date ?: Instant.ofEpochMilli(capture.txnTime).atZone(zone).toLocalDate(),
             alwaysUse = draft?.alwaysUse ?: false,
