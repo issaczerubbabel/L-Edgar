@@ -231,8 +231,6 @@ val bottomNavItems = listOf(Screen.Trans, Screen.Stats, Screen.Budget, Screen.Ac
 
 @Composable
 fun AppNavigation(
-    openAddTransaction: Boolean = false,
-    onAddTransactionOpened: () -> Unit = {},
     openCaptureInbox: Boolean = false,
     onCaptureInboxOpened: () -> Unit = {}
 ) {
@@ -375,16 +373,6 @@ fun AppNavigation(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
-    }
-
-    // A launch that asked for Add Transaction. With App Lock on, Add Transaction is already where
-    // the app opens, so the lock gate is unchanged.
-    LaunchedEffect(openAddTransaction, currentDest?.route) {
-        if (!openAddTransaction || currentDest == null) return@LaunchedEffect
-        if (currentDest.route?.startsWith(LOG_BASE_ROUTE) != true) {
-            navController.navigate(logRoute()) { launchSingleTop = true }
-        }
-        onAddTransactionOpened()
     }
 
     // A launch that asked for To review. With App Lock on, it waits for the unlock: the lock gate

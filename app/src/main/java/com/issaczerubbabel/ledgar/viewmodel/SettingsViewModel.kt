@@ -17,7 +17,8 @@ import com.issaczerubbabel.ledgar.data.preferences.ThemePreferenceRepository
 import com.issaczerubbabel.ledgar.data.remote.ApiService
 import com.issaczerubbabel.ledgar.data.repository.ExpenseRepository
 import com.issaczerubbabel.ledgar.data.repository.SyncConflict
-import com.issaczerubbabel.ledgar.reminder.DailyReminderScheduler
+import com.issaczerubbabel.ledgar.eveninglog.EveningPrompter
+import com.issaczerubbabel.ledgar.eveninglog.PromptEvent
 import com.issaczerubbabel.ledgar.sync.BackupWorker
 import com.issaczerubbabel.ledgar.sync.SyncScheduler
 import com.issaczerubbabel.ledgar.sync.SyncStatus
@@ -79,7 +80,7 @@ class SettingsViewModel @Inject constructor(
     private val syncScheduler: SyncScheduler,
     private val syncState: SyncStateRepository,
     private val reminderPreferences: ReminderPreferences,
-    private val reminderScheduler: DailyReminderScheduler,
+    private val eveningPrompter: EveningPrompter,
     private val fundRepository: FundRepository
 ) : ViewModel() {
 
@@ -125,21 +126,21 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DEFAULT_REMINDER_MINUTE_OF_DAY)
 
     /**
-     * Sets the daily-reminder preference and (re)arms or cancels its alarm. The permission request
+     * Turns the Evening log's prompt on or off, with its alarm. The permission request
      * and the denied-permission snackbar live in the screen, same as Auto-capture's notification
      * access: this is only called once the caller already knows it's allowed to turn the switch on.
      */
     fun setReminderEnabled(enabled: Boolean) {
         viewModelScope.launch {
             reminderPreferences.setReminderEnabled(enabled)
-            if (enabled) reminderScheduler.reschedule() else reminderScheduler.cancel()
+            eveningPrompter.on(PromptEvent.REFRESH)
         }
     }
 
     fun setReminderMinuteOfDay(minuteOfDay: Int) {
         viewModelScope.launch {
             reminderPreferences.setReminderMinuteOfDay(minuteOfDay)
-            if (reminderEnabled.value) reminderScheduler.reschedule()
+            eveningPrompter.on(PromptEvent.REFRESH)
         }
     }
 

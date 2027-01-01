@@ -6,8 +6,12 @@ import com.issaczerubbabel.ledgar.capture.CaptureIngestor
 import com.issaczerubbabel.ledgar.capture.categorize.KeywordDictionary
 import com.issaczerubbabel.ledgar.capture.source.BankEmails
 import com.issaczerubbabel.ledgar.data.preferences.CapturePreferencesRepository
+import com.issaczerubbabel.ledgar.data.preferences.DEFAULT_REMINDER_MINUTE_OF_DAY
+import com.issaczerubbabel.ledgar.data.preferences.ReminderPreferences
 import com.issaczerubbabel.ledgar.data.repository.CaptureRepository
 import com.issaczerubbabel.ledgar.data.repository.DropdownOptionRepository
+import com.issaczerubbabel.ledgar.eveninglog.EveningPrompter
+import com.issaczerubbabel.ledgar.eveninglog.PromptEvent
 import com.issaczerubbabel.ledgar.util.TransactionType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +30,8 @@ class CaptureSettingsViewModel @Inject constructor(
     private val preferences: CapturePreferencesRepository,
     private val captureRepository: CaptureRepository,
     private val ingestor: CaptureIngestor,
+    private val reminderPreferences: ReminderPreferences,
+    private val eveningPrompter: EveningPrompter,
     keywords: KeywordDictionary,
     dropdownOptionRepository: DropdownOptionRepository
 ) : ViewModel() {
@@ -34,6 +40,20 @@ class CaptureSettingsViewModel @Inject constructor(
 
     val enabled: StateFlow<Boolean> = preferences.enabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val eveningLogOn: StateFlow<Boolean> = reminderPreferences.reminderEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val eveningLogMinuteOfDay: StateFlow<Int> = reminderPreferences.reminderMinuteOfDay
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DEFAULT_REMINDER_MINUTE_OF_DAY)
+
+    /** The same switch as Settings > Evening log. The screen asks for the notification permission first. */
+    fun setEveningLog(on: Boolean) {
+        viewModelScope.launch {
+            reminderPreferences.setReminderEnabled(on)
+            eveningPrompter.on(PromptEvent.REFRESH)
+        }
+    }
 
     val readBankEmails: StateFlow<Boolean> = preferences.readBankEmails
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)

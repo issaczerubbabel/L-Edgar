@@ -11,8 +11,7 @@ import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
 import javax.inject.Inject
 
-/** Feeds the bucket strip on Add Transaction and Quick Add, built the same way as the Budget tab, Funds included,
- * so the daily reminder's Left to spend agrees with it too. */
+/** Feeds the bucket strip on Add Transaction and Quick Add, built the same way as the Budget tab, Funds included. */
 class BucketPreviewSource @Inject constructor(
     private val budgets: BucketBudgetRepository,
     private val expenses: ExpenseRepository,

@@ -1,9 +1,11 @@
 package com.issaczerubbabel.ledgar.eveninglog
 
+import com.issaczerubbabel.ledgar.data.local.entity.CapturedTransaction
 import com.issaczerubbabel.ledgar.data.local.entity.ExpenseRecord
 import com.issaczerubbabel.ledgar.util.formatRupeesExact
 import com.issaczerubbabel.ledgar.viewmodel.CaptureInbox
 import com.issaczerubbabel.ledgar.viewmodel.CaptureRowUi
+import com.issaczerubbabel.ledgar.viewmodel.CaptureRows
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -48,6 +50,10 @@ object EveningLog {
         return next.sortedWith(compareByDescending<CaptureRowUi> { CaptureInbox.dayOf(it, zone) }.thenBy { it.capture.txnTime }) +
             putOff.sortedBy { later.indexOf(it.capture.id) }
     }
+
+    /** How many payments [captures] are, as the sheet counts them: a Suggested Transfer's two halves are one. */
+    fun count(captures: List<CapturedTransaction>): Int =
+        CaptureInbox.withTransferSuggestions(captures.map { CaptureRows.build(it, edit = null, knownAccountIds = emptySet()) }).size
 
     /** Putting [captureId] off again moves it behind the others already put off. */
     fun putOff(later: List<Long>, captureId: Long): List<Long> = later - captureId + captureId

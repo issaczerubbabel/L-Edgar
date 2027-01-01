@@ -13,7 +13,7 @@ alert) are defined in [CONTEXT.md](../CONTEXT.md).
 ## 1. What the user sees
 
 1. **Turn it on** in More > Auto-capture: switch capture on, grant notification access (an Android system
-   screen). To read HDFC's alert emails too, turn on **Read bank emails** and follow its three Gmail steps (section 3).
+   screen), and turn on the **Evening log** (section 8). To read HDFC's alert emails too, turn on **Read bank emails** and follow its three Gmail steps (section 3).
 2. **Map categories once.** The app recognises kinds of merchant (food delivery, groceries, fuel and so on)
    but only ever files into the user's own Categories. The same screen matches each kind to one of them. A
    kind left unmapped shows "Needs a category".
@@ -93,7 +93,7 @@ alert) are defined in [CONTEXT.md](../CONTEXT.md).
    until then (`UndoableActions`, the same holder Delete uses), so Undo leaves no Transaction, nothing to
    Sync and no rule or alias change. Leaving the screen or the app makes a waiting decision final.
 5. **Evening log.** A small sheet over whatever is on screen (`EveningLogActivity`, `EveningLogSheet`) goes through
-   the waiting captures one at a time, opened from the evening reminder. The newest day comes first, and within a
+   the waiting captures one at a time, opened from the evening prompt (section 8). The newest day comes first, and within a
    day the payments run from morning to night (`EveningLog.queue`). Each shows its merchant, amount and time, an
    empty Description with the keyboard up, the Categories with the guess picked, and optional Remarks. **Next**
    confirms and moves on, **Later** puts the payment at the end, still waiting, and **Not mine** dismisses it. Next
@@ -144,7 +144,7 @@ aliases and unparsed alerts are local only and are not sent to the Sheet.
 | `capture/categorize` | `MerchantNormalizer`, `KeywordDictionary`, `CategoryResolver`, `CategorizationPipeline`, `MerchantRuleLearner` |
 | `data/local` | entities `CapturedTransaction`, `CaptureAlert`, `MerchantRule`, `AccountAlias`, `UnparsedAlert`; matching DAOs; `CaptureMigration` (v18 to v19, v19 to v20, v26 to v27, v28 to v29) |
 | `data` | `CaptureRepository(Impl)`, `CapturePreferencesRepository` (on/off flag, Read bank emails and when a bank email was last read, and the category mapping, in DataStore) |
-| `eveninglog` | `EveningLog` (the order, what a payment still needs and what the sheet says, all pure) |
+| `eveninglog` | `EveningLog` (the order, what a payment still needs and what the sheet says, all pure), `EveningPrompt` (when the prompt shows, sounds and goes, all pure), `EveningPrompter` (runs it), `EveningLogNotifier`, `EveningLogAlarm`, `EveningLogReceiver` |
 | `viewmodel`, `ui/screens` | `ReviewInboxViewModel` + `CaptureInboxScreen` and `EveningLogSheet` (cards built by `CaptureRows`, days, filters and the bulk sheet by `CaptureInbox`), `LogViewModel` + `LogScreen` for Edit (`CaptureForm`), `CaptureSettingsViewModel` + `CaptureSettingsScreen`, `UnparsedAlertsViewModel` + `UnparsedAlertsScreen`, `CaptureBadgeViewModel` |
 | `di` | `CaptureModule` (keyword list from `assets/merchant_keywords.json`, the pipeline, bindings) |
 
@@ -357,9 +357,28 @@ the same one Account, the card suggests it, shown as "HDFC Savings?". It is only
 Account stays unknown, so it isn't ticked in bulk, and the alias is saved only when the
 user confirms.
 
-## 8. Notifications
+## 8. The Evening log's prompt
 
-A captured payment posts no notification of its own. Until v1.10.0 a High-confidence one offered Confirm and Not
+It took over the Daily reminder: the same on/off choice and time (More > Auto-capture or Settings, off until
+turned on, 9:30 PM unless another time was picked) and the same notification channel. `EveningPrompt` holds the
+rules and `EveningPrompter` is the only place that applies them.
+
+- **It asks** when its alarm finds a payment waiting, whatever was logged that day: "5 payments to describe".
+  Tapping it opens the Evening log sheet, after the phone's own unlock.
+- **It stays** until none wait, over midnight and restarts. Android 14 and later let even an ongoing notification
+  be swiped away, so it is told (`setDeleteIntent`) and posts itself again, silently.
+- **It sounds** when it first appears and on each hour after that until midnight, then stays silent until the next
+  evening's alarm.
+- **It follows the count** from anywhere, leaving out payments within their Undo. The last one hides it, and it is
+  over once that decision is final. A payment that arrives while it's open joins silently; one that arrives after
+  it closed waits for the next evening.
+- **With nothing waiting** and nothing logged that day it asks once, "Nothing logged today. Paid for anything in
+  cash?", which can be swiped away.
+- **No amount or name** is ever in it, because some phones show notifications in full on the lock screen.
+- **The alarm is inexact** (no exact-alarm permission), so it can be some minutes late. When it was due is stored,
+  and one Android held back, or that the phone was off for, is caught up at the next change or restart.
+
+A captured payment itself posts no notification. Until v1.10.0 a High-confidence one offered Confirm and Not
 mine, which saved it without the user's Description, so it was removed (ADR-0014); its channel is deleted on
 start, which also clears one still showing after the update.
 

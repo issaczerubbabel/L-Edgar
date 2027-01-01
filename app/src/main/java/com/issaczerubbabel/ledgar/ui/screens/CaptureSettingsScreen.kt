@@ -1,5 +1,9 @@
 package com.issaczerubbabel.ledgar.ui.screens
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -90,6 +94,14 @@ fun CaptureSettingsScreen(
     val categories by vm.expenseCategories.collectAsStateWithLifecycle()
     var mappingFor by remember { mutableStateOf<String?>(null) }
 
+    val eveningLogOn by vm.eveningLogOn.collectAsStateWithLifecycle()
+    val eveningLogMinuteOfDay by vm.eveningLogMinuteOfDay.collectAsStateWithLifecycle()
+    var notificationsAllowed by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsAllowed = granted || NotificationManagerCompat.from(context).areNotificationsEnabled()
+        if (notificationsAllowed) vm.setEveningLog(true) else context.openAppNotificationSettings()
+    }
+
     // The user grants access on a system screen, so look again each time we come back.
     var hasAccess by remember { mutableStateOf(context.hasNotificationAccess()) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -97,6 +109,7 @@ fun CaptureSettingsScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasAccess = context.hasNotificationAccess()
+                notificationsAllowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -178,6 +191,38 @@ fun CaptureSettingsScreen(
                     onChange = vm::setReadBankEmails,
                     onLabelChange = vm::setBankEmailLabel
                 )
+            }
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Evening log", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            when {
+                                !eveningLogOn -> "Asks you each evening to describe the day's payments, without opening the app."
+                                !notificationsAllowed -> "On, but notifications are off for L.Edgar."
+                                else -> "Asks at ${formatReminderTime(context, eveningLogMinuteOfDay)} and stays until every payment is described. Change the time in Settings."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (eveningLogOn && !notificationsAllowed) TextButton(onClick = context::openAppNotificationSettings) { Text("Allow") }
+                    Switch(
+                        checked = eveningLogOn,
+                        onCheckedChange = { on ->
+                            if (on && Build.VERSION.SDK_INT >= 33 && !notificationsAllowed) {
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                vm.setEveningLog(on)
+                            }
+                        }
+                    )
+                }
             }
             item {
                 Row(
@@ -356,5 +401,15 @@ private fun SenderAddresses() {
                 liveRegion = LiveRegionMode.Polite
             }
         ) { Text(if (copied) "Copied" else "Copy") }
+    }
+}
+
+private fun Context.openAppNotificationSettings() {
+    runCatching {
+        startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
     }
 }

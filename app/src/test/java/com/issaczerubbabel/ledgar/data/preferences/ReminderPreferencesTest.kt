@@ -33,7 +33,7 @@ class ReminderPreferencesTest {
     }
 
     @Test
-    fun `defaults are off and 9pm`() = runBlocking {
+    fun `defaults are off and half past 9pm`() = runBlocking {
         assertFalse(preferences.reminderEnabled.first())
         assertEquals(DEFAULT_REMINDER_MINUTE_OF_DAY, preferences.reminderMinuteOfDay.first())
     }
