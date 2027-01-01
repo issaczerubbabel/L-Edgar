@@ -32,6 +32,8 @@ data class CaptureRowUi(
     val title: String,
     /** What the user typed so far: their own words, blank until they do (ADR-0014). */
     val description: String = "",
+    /** An optional longer note, such as a review of the place. Only the Evening log asks for it. */
+    val remarks: String = "",
     val categoryPickedByUser: Boolean = false,
     val alwaysUse: Boolean = false,
     /** The Account was guessed from the source app; no alias is saved until Confirm. */
@@ -119,6 +121,7 @@ data class CaptureRowUi(
             description = description.trim(),
             alwaysUse = alwaysUse,
             otherAccountId = otherAccountId.takeIf { isTransfer },
+            remarks = remarks.trim(),
             splitDraft = splitDraft.takeIf { type == TransactionType.EXPENSE }
         )
     }
@@ -132,6 +135,7 @@ data class CaptureRowEdit(
     val otherAccountId: Long? = null,
     val alwaysUse: Boolean = false,
     val description: String? = null,
+    val remarks: String? = null,
     val splitDraft: SplitDraft? = null
 )
 
@@ -186,6 +190,7 @@ object CaptureRows {
             why = why.takeIf { onSuggestedType },
             title = capture.displayTitle(),
             description = edit?.description.orEmpty(),
+            remarks = edit?.remarks.orEmpty(),
             categoryPickedByUser = pickedByUser,
             alwaysUse = edit?.alwaysUse ?: false,
             accountIsGuess = guessedAccount != null,

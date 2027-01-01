@@ -28,7 +28,6 @@ fun UndoSnackbar(
     onCommit: () -> Unit
 ) {
     val currentOnUndo by rememberUpdatedState(onUndo)
-    val currentOnCommit by rememberUpdatedState(onCommit)
 
     // One snackbar per pending action. A newer action, or the action becoming final, restarts this
     // effect, which cancels the snackbar showing; Undo brings the rows back.
@@ -38,6 +37,13 @@ fun UndoSnackbar(
         if (result == SnackbarResult.ActionPerformed) currentOnUndo(action)
     }
 
+    CommitWhenLeft(onCommit)
+}
+
+/** Calls [onCommit] when the screen is left or the app goes to the background, but not on a rotation. */
+@Composable
+fun CommitWhenLeft(onCommit: () -> Unit) {
+    val currentOnCommit by rememberUpdatedState(onCommit)
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalContext.current as? Activity
     DisposableEffect(lifecycleOwner) {

@@ -92,7 +92,15 @@ alert) are defined in [CONTEXT.md](../CONTEXT.md).
    Every Confirm, Dismiss, Same one and **Review all** shows a snackbar with **Undo** for 5 seconds. Nothing is written
    until then (`UndoableActions`, the same holder Delete uses), so Undo leaves no Transaction, nothing to
    Sync and no rule or alias change. Leaving the screen or the app makes a waiting decision final.
-5. **Unreadable alerts.** If a bank changes its wording and an alert can't be read, it appears under
+5. **Evening log.** A small sheet over whatever is on screen (`EveningLogActivity`, `EveningLogSheet`) goes through
+   the waiting captures one at a time, opened from the evening reminder. The newest day comes first, and within a
+   day the payments run from morning to night (`EveningLog.queue`). Each shows its merchant, amount and time, an
+   empty Description with the keyboard up, the Categories with the guess picked, and optional Remarks. **Next**
+   confirms and moves on, **Later** puts the payment at the end, still waiting, and **Not mine** dismisses it. Next
+   and Not mine offer the same 5-second Undo as To review, whose view model does all the work. It sits outside App
+   Lock but never shows over the lock screen. "Open To review" is there for what it leaves out: the amount, the
+   date and Splits.
+6. **Unreadable alerts.** If a bank changes its wording and an alert can't be read, it appears under
    More > Auto-capture > Alerts we couldn't read, with Copy and Delete.
 
 ## 2. How it fits together
@@ -108,6 +116,8 @@ graph TD
     CAT --> CAP[("captured_transactions<br/>status = PENDING")]
     CAP --> UI["Inbox, banner and badge"]
     UI --> REPO["CaptureRepository.confirm"]
+    CAP --> EVE["Evening log sheet"]
+    EVE --> REPO
     REPO -->|"one Room transaction"| EXP[("expense_records<br/>isSynced = false")]
     REPO --> LEARN["merchant_rules, account_aliases"]
     EXP --> SYNC["SyncTriggers, SyncWorker, Sheet (existing)"]
@@ -129,7 +139,8 @@ aliases and unparsed alerts are local only and are not sent to the Sheet.
 | `capture/categorize` | `MerchantNormalizer`, `KeywordDictionary`, `CategoryResolver`, `CategorizationPipeline`, `MerchantRuleLearner` |
 | `data/local` | entities `CapturedTransaction`, `CaptureAlert`, `MerchantRule`, `AccountAlias`, `UnparsedAlert`; matching DAOs; `CaptureMigration` (v18 to v19, v19 to v20, v26 to v27, v28 to v29) |
 | `data` | `CaptureRepository(Impl)`, `CapturePreferencesRepository` (on/off flag, Read bank emails and when a bank email was last read, and the category mapping, in DataStore) |
-| `viewmodel`, `ui/screens` | `ReviewInboxViewModel` + `CaptureInboxScreen` (cards built by `CaptureRows`, days, filters and the bulk sheet by `CaptureInbox`), `LogViewModel` + `LogScreen` for Edit (`CaptureForm`), `CaptureSettingsViewModel` + `CaptureSettingsScreen`, `UnparsedAlertsViewModel` + `UnparsedAlertsScreen`, `CaptureBadgeViewModel` |
+| `eveninglog` | `EveningLog` (the order, what a payment still needs and what the sheet says, all pure) |
+| `viewmodel`, `ui/screens` | `ReviewInboxViewModel` + `CaptureInboxScreen` and `EveningLogSheet` (cards built by `CaptureRows`, days, filters and the bulk sheet by `CaptureInbox`), `LogViewModel` + `LogScreen` for Edit (`CaptureForm`), `CaptureSettingsViewModel` + `CaptureSettingsScreen`, `UnparsedAlertsViewModel` + `UnparsedAlertsScreen`, `CaptureBadgeViewModel` |
 | `di` | `CaptureModule` (keyword list from `assets/merchant_keywords.json`, the pipeline, bindings) |
 
 ## 3. Reading the alerts

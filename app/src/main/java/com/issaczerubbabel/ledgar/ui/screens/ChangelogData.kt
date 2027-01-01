@@ -19,6 +19,7 @@ val changelogReleases: List<ChangelogRelease> = listOf(
         version = "v1.10.0",
         date = "2026-12-29",
         added = listOf(
+            "Evening log: describe the day's payments one at a time in a small sheet, without opening the app",
             "Quick Add: a Description, so a quick spend says what it was"
         ),
         changed = listOf(
@@ -33,7 +34,8 @@ val changelogReleases: List<ChangelogRelease> = listOf(
         developer = listOf(
             "Evening log design: Evening log, Description and Remarks in the glossary, and ADR-0014 (Descriptions are typed)",
             "CaptureLinkTest: dates its captures today, so two tests stop failing once a fixed date is 35 days old",
-            "Auto-capture: DescriptionGuesser, merchant renames and CaptureNotifier removed; DescriptionRule guards Confirm (#206)"
+            "Auto-capture: DescriptionGuesser, merchant renames and CaptureNotifier removed; DescriptionRule guards Confirm (#206)",
+            "Evening log sheet: pure EveningLog rules, tested, on To review's view model and rows (#207)"
         )
     ),
     ChangelogRelease(
