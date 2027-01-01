@@ -35,9 +35,6 @@ object DescriptionSuggestions {
 
     const val MAX_SUGGESTIONS = 5
 
-    /** With nothing typed yet, only Descriptions used this recently are offered. */
-    private const val RECENT_DAYS = 90L
-
     /** A use this many days old counts half as much as one from today. */
     private const val HALF_LIFE_DAYS = 30.0
 
@@ -46,6 +43,8 @@ object DescriptionSuggestions {
      * starting with it first, then those containing it, each ranked by how often and how recently
      * they were used. The Category and Account are what two of the last three uses agree on, else
      * the latest, and are left out when no longer in [validCategories] or [validAccountIds].
+     *
+     * None while [query] is blank: the user starts the Description in their own words (ADR-0014).
      */
     fun suggest(
         uses: List<DescriptionUse>,
@@ -55,12 +54,11 @@ object DescriptionSuggestions {
         today: LocalDate
     ): List<DescriptionSuggestion> {
         val needle = normalize(query)
-        val oldest = if (needle.isEmpty()) today.minusDays(RECENT_DAYS) else LocalDate.MIN
+        if (needle.isEmpty()) return emptyList()
 
         return uses
             .filter { it.description.isNotBlank() }
             .mapNotNull { use -> runCatching { LocalDate.parse(use.date) }.getOrNull()?.let { use to it } }
-            .filter { (_, date) -> !date.isBefore(oldest) }
             .groupBy { (use, _) -> normalize(use.description) }
             .filterKeys { it.contains(needle) }
             .map { (key, dated) ->

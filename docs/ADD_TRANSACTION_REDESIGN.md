@@ -32,8 +32,12 @@ entry screen should feel, while keeping every field and validation rule the old 
   is still the one the category was created for. Only available for categories; accounts still
   require the full Accounts tab flow (adding an account needs a group, initial balance, etc.
   that don't fit an inline text field).
-- **Note chip** — a single chip opens a small sheet with the Description and Remarks fields
-  together, since neither is needed to glance at a transaction.
+- **Description chip** — for an Expense or Income, a chip next to Category and Account shows the
+  Description and opens a small sheet (`NoteSheet`) with it and Remarks. A new one can't be saved
+  without a Description (`DescriptionRule`, ADR-0014): Save opens that sheet, which says so and
+  saves from its own button. Transfers and Balance adjustments keep the optional "+ Note" chip.
+  Edits, Repeat rules and their occurrences aren't held to the rule. Quick Add uses the same chip
+  and sheet, without Remarks.
 - **Date pill** — replaces the old date `OutlinedTextField`; tapping it still opens the same
   `DatePickerDialog`. For Transfer, it shows the selected From → To accounts inline since
   there's no category chip to carry that context.
@@ -51,7 +55,8 @@ entry screen should feel, while keeping every field and validation rule the old 
 ## Preserved from before
 
 - **Validation** — same rules as before: Transfer needs From ≠ To, everything else needs
-  category + account, amount must parse to > 0. The commit key just calls `vm.save()`.
+  category + account, amount must parse to > 0. A new Expense or Income also needs a Description
+  (since v1.10.0). The commit key just calls `vm.save()`.
 - **Sync model** — Room write first; the ViewModels never enqueue work themselves.
   `sync/SyncTriggers` observes Room changes and calls `SyncScheduler.requestSync()`. The sync
   chip in the top bar shows `SyncScheduler.transactionSyncStatus`.
@@ -145,6 +150,8 @@ date row won because it has room for the pace tick.
 | Shared dropdown field | `ui/components/DropdownField.kt` |
 | Amount display, chip row (shared with Quick Add) | `ui/components/TransactionEntryParts.kt` |
 | Bucket strip | `ui/components/BucketPreviewStrip.kt`, `data/bucket/BucketPreview.kt`, `data/bucket/BucketPreviewSource.kt` |
+| Description and Remarks sheet (shared with Quick Add) | `ui/components/NoteSheet.kt` |
+| Which new Transactions need a Description | `util/DescriptionRule.kt` |
 | Transaction type values | `util/TransactionType.kt` |
 | Custom keypad | `ui/components/NumericKeypad.kt` |
 | Category/account picker sheet | `ui/components/OptionPickerSheet.kt` |

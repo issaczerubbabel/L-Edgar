@@ -18,6 +18,16 @@ val changelogReleases: List<ChangelogRelease> = listOf(
     ChangelogRelease(
         version = "v1.10.0",
         date = "2026-12-29",
+        added = listOf(
+            "Quick Add: a Description, so a quick spend says what it was"
+        ),
+        changed = listOf(
+            "Add Transaction and Quick Add: a new Expense or Income needs a Description, asked for when you save",
+            "Descriptions you've used before are suggested only once you start typing"
+        ),
+        fixed = listOf(
+            "Add Transaction: typing a Description quickly no longer drops letters"
+        ),
         developer = listOf(
             "Evening log design: Evening log, Description and Remarks in the glossary, and ADR-0014 (Descriptions are typed)",
             "CaptureLinkTest: dates its captures today, so two tests stop failing once a fixed date is 35 days old"

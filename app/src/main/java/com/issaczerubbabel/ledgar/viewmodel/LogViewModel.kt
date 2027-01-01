@@ -38,6 +38,7 @@ import com.issaczerubbabel.ledgar.split.SplitMath
 import com.issaczerubbabel.ledgar.sync.SyncScheduler
 import com.issaczerubbabel.ledgar.sync.SyncStatus
 import com.issaczerubbabel.ledgar.util.CurrentDate
+import com.issaczerubbabel.ledgar.util.DescriptionRule
 import com.issaczerubbabel.ledgar.util.DescriptionSuggestion
 import com.issaczerubbabel.ledgar.util.DescriptionSuggestions
 import com.issaczerubbabel.ledgar.util.KeypadAction
@@ -179,6 +180,19 @@ class LogViewModel @Inject constructor(
     fun onSplitEditorOpened() {
         openSplitEditor = false
     }
+
+    /** Set by Save when the new Transaction still needs a Description; LogScreen asks for it. */
+    var askForDescription by mutableStateOf(false)
+        private set
+
+    fun onAskedForDescription() {
+        askForDescription = false
+    }
+
+    /** Only a new Transaction is held to it: not an edit, a Repeat rule or its occurrence. */
+    private val descriptionMissing: Boolean
+        get() = !isEditMode && !isCaptureMode && repeatEditMode == RepeatEditMode.None &&
+            DescriptionRule.isMissing(selectedType, description)
 
     /** The amount was changed on an Expense that is already split, and the split hasn't been updated. */
     val splitNeedsRebalance: Boolean
@@ -397,6 +411,8 @@ class LogViewModel @Inject constructor(
             if (selectedCategory.isBlank()) { errorMessage = "Select a category"; return }
             if (selectedAccountId == null) { errorMessage = "Select an account"; return }
         }
+        // Last, so the sheet that asks for it can save straight away.
+        if (descriptionMissing) { askForDescription = true; return }
 
         // Today as it is now, not when the screen opened: right even if the screen never redrew past midnight.
         val saveDate = dateState.dateOn(currentDate.now())

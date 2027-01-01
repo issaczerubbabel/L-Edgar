@@ -8,6 +8,19 @@ which is also what the app shows under More > Changelog. Developer notes appear 
 
 ## [1.10.0] - 2026-12-29
 
+### Added
+
+- Quick Add: a Description, so a quick spend says what it was
+
+### Changed
+
+- Add Transaction and Quick Add: a new Expense or Income needs a Description, asked for when you save
+- Descriptions you've used before are suggested only once you start typing
+
+### Fixed
+
+- Add Transaction: typing a Description quickly no longer drops letters
+
 ### Developer
 
 - Evening log design: Evening log, Description and Remarks in the glossary, and ADR-0014 (Descriptions are typed)

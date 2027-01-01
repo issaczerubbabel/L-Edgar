@@ -14,14 +14,23 @@ class DescriptionSuggestionsTest {
     private fun use(description: String, daysAgo: Long = 1, category: String = "Food", accountId: Long? = 1) =
         DescriptionUse(description, category, accountId, today.minusDays(daysAgo).toString(), nextId++)
 
-    private fun suggest(uses: List<DescriptionUse>, query: String = "", categories: Set<String> = setOf("Food", "Groceries", "Fuel")) =
+    private fun suggest(uses: List<DescriptionUse>, query: String = "sw", categories: Set<String> = setOf("Food", "Groceries", "Fuel")) =
         DescriptionSuggestions.suggest(uses, query, categories, validAccountIds = setOf(1, 2), today = today)
 
     @Test
-    fun anEmptyQueryShowsTheMostUsedRecentDescriptions() {
-        val uses = List(3) { use("Swiggy") } + use("Petrol") + use("Old shop", daysAgo = 200)
+    fun nothingIsSuggestedUntilTheUserTypes() {
+        val uses = List(3) { use("Swiggy") } + use("Petrol")
 
-        assertEquals(listOf("Swiggy", "Petrol"), suggest(uses).map { it.description })
+        assertTrue(suggest(uses, query = "").isEmpty())
+        assertTrue(suggest(uses, query = "  ").isEmpty())
+        assertEquals(listOf("Swiggy"), suggest(uses, query = "s").map { it.description })
+    }
+
+    @Test
+    fun moreAndRecentUsesComeFirst() {
+        val uses = listOf(use("Shop A", daysAgo = 200)) + List(3) { use("Shop B") } + use("Shop C")
+
+        assertEquals(listOf("Shop B", "Shop C", "Shop A"), suggest(uses, query = "shop").map { it.description })
     }
 
     @Test
