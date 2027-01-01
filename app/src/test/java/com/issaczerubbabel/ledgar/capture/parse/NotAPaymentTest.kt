@@ -90,6 +90,28 @@ class NotAPaymentTest {
         assertDropped("Congratulation 98XX, Your account has been Credited Bonus with Rs.500 Register For Free xx.in/xxxx")
     }
 
+    /** HDFC's emails on 17 and 18 Dec 2026, with the merchant and card blanked (#210). */
+    @Test
+    fun anUpcomingEMandateAndItsPaidNoticeAreNotPaymentsButItsDebitIs() {
+        assertDropped(
+            "Dear Customer, Greetings from HDFC Bank! There is an upcoming E-mandate (Auto payment) of INR 1234.00 for MERCHANT. " +
+                "Amount will be debited from your HDFC Bank Debit Card ending 5678 on 18/12/2026."
+        )
+        assertDropped(
+            "Dear Customer, Greetings from HDFC Bank! Your MERCHANT bill, set up through E-mandate (Auto payment), has been " +
+                "successfully paid using your HDFC Bank Debit Card ending 5678. Transaction Details: Amount: INR 1234.00"
+        )
+        assertKept(
+            "Rs.1234.00 debited via Debit Card **5678 Dear Customer, Greetings from HDFC Bank! Rs.1234.00 is debited from your " +
+                "HDFC Bank Debit Card ending 5678 at MERCHANT on 18 Dec, 2026 at 15:47:07."
+        )
+        // Only the notice about a debit card, whose debit has its own alert: any other stays visible.
+        assertKept(
+            "Your MERCHANT bill, set up through E-mandate (Auto payment), has been successfully paid from your account " +
+                "ending 1234. Amount: INR 1234.00"
+        )
+    }
+
     @Test
     fun realPaymentsAreKept() {
         assertKept("Credit Alert! Rs.500.00 credited to HDFC Bank A/c XX1234 on 12-11-26 from VPA xxxxxxxxxx@ybl (UPI 111111111111)")

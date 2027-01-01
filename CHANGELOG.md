@@ -26,6 +26,7 @@ which is also what the app shows under More > Changelog. Developer notes appear 
 ### Fixed
 
 - Add Transaction and To review: typing a Description quickly no longer drops letters
+- Auto-capture: HDFC's emails about an auto payment coming up or paid no longer show as unreadable alerts
 
 ### Developer
 

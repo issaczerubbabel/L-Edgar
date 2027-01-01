@@ -32,7 +32,8 @@ val changelogReleases: List<ChangelogRelease> = listOf(
             "Auto-capture: no more Confirm notification for each payment, because it saved them without a Description"
         ),
         fixed = listOf(
-            "Add Transaction and To review: typing a Description quickly no longer drops letters"
+            "Add Transaction and To review: typing a Description quickly no longer drops letters",
+            "Auto-capture: HDFC's emails about an auto payment coming up or paid no longer show as unreadable alerts"
         ),
         developer = listOf(
             "Evening log design: Evening log, Description and Remarks in the glossary, and ADR-0014 (Descriptions are typed)",
