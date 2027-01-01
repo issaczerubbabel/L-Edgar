@@ -56,6 +56,14 @@ _Avoid_: opening balance, starting balance
 **Category**:
 The label that classifies an Expense or Income, picked from the `EXPENSE_CATEGORY` or `INCOME_CATEGORY` Dropdown options.
 
+**Description**:
+What a Transaction was, in the user's own words ("Masala dosa with Ravi"): their diary of the day. The user always types it; the app never guesses it or fills in the merchant (ADR-0014). Every new Expense and Income needs one.
+_Avoid_: title, merchant, note (that's Remarks)
+
+**Remarks**:
+An optional longer note on a Transaction, such as a review of the place.
+_Avoid_: description, comment
+
 **Budget**:
 The legacy plan: an amount for one Category in one month. Each month and Category pair has at most one. Salary cycles replaced it, but it's still kept and backed up so old backups restore.
 
@@ -192,7 +200,7 @@ Resolving a Captured transaction as the bank's alert for a Transaction the user 
 _Avoid_: merge, match (as the user's action)
 
 **Merchant rule**:
-A saved mapping from a normalized merchant name and the bank's direction (debit or credit) to an outcome, and to the description the user last renamed it to, used for future Captured transactions from the same merchant. The outcome is an Expense or Income with a Category, or a Transfer with the other Account (the To-account of a debit, the From-account of a credit). It is either set by the user or learned from repeated identical confirmations. Changing the type or Category of a captured Transaction in the Ledger counts like a Confirm with that outcome. A rule whose Category the user no longer has is passed over, as if there were none, keeping only its rename.
+A saved mapping from a normalized merchant name and the bank's direction (debit or credit) to an outcome, used for future Captured transactions from the same merchant. The outcome is an Expense or Income with a Category, or a Transfer with the other Account (the To-account of a debit, the From-account of a credit). It is either set by the user or learned from repeated identical confirmations. Changing the type or Category of a captured Transaction in the Ledger counts like a Confirm with that outcome. A rule whose Category the user no longer has is passed over, as if there were none. A rule never holds a Description.
 _Avoid_: category rule
 
 **Account alias**:
@@ -204,16 +212,12 @@ An Alert that showed an amount but that no parser could read, and that isn't a N
 _Avoid_: failed alert
 
 **Confidence band**:
-High, Check or Low: how sure auto-capture is about a Captured transaction's suggested Category. Only a saved Merchant rule reaches High (ADR-0010); a guess from history or the on-phone guesser is at most Check. Only High, with its Account already resolved, notifies the user; everything else waits in the inbox.
+High, Check or Low: how sure auto-capture is about a Captured transaction's suggested Category. Only a saved Merchant rule reaches High (ADR-0010); a guess from history or the on-phone guesser is at most Check. It never confirms or notifies anything; every Captured transaction waits for the user, in To review and the Evening log.
 _Avoid_: confidence score
 
 **Ready**:
-A waiting Captured transaction that could be confirmed as it stands: it has a Category (or a Transfer's other Account), an Account that isn't merely guessed, and no Transaction in the Ledger it may repeat. To review filters by it, and the bulk sheet lists a Ready Check capture unticked. Anything not Ready needs a pick.
+A waiting Captured transaction that could be confirmed as it stands: it has a Category (or a Transfer's other Account), an Account that isn't merely guessed, no Transaction in the Ledger it may repeat, and, unless it is a Transfer, a Description the user typed. To review filters by it, and the bulk sheet lists a Ready Check capture unticked. Anything not Ready needs a pick.
 _Avoid_: complete, confirmable
-
-**Suggested description**:
-The Description auto-capture guesses for a Captured transaction from the user's own Transactions, by merchant, amount, time of day and weekday (₹80 at 1pm is "Lunch", ₹30 at 4:30pm is "Tea"). It fills the capture's title, marked as a guess, with up to two alternatives as chips. A saved rename on the Merchant rule wins over it until the merchant has had different Descriptions. It never changes the Confidence band, and keeping it doesn't rename the merchant.
-_Avoid_: auto-description, predicted title
 
 **Suggested Transfer**:
 A waiting debit and credit that To review shows as one row because they look like one Transfer between the user's own Accounts: the same amount to the paisa, within 2 days, each the other's only match, and at least one side's digits an Account alias (ADR-0006). The user confirms it as one Transfer, which resolves both, or splits it back into two Captured transactions.
@@ -327,6 +331,10 @@ The part of a Transaction split owed by one other person, tracked as unpaid, par
 The unpaid part of one or more Transaction splits still included in Ledger and Budget spending until repaid.
 
 ## Entry points
+
+**Evening log**:
+The once-a-day prompt to describe every waiting Captured transaction, one at a time, without opening the main app. It stays until each one is confirmed, linked or dismissed; with none waiting, it asks once about cash.
+_Avoid_: daily reminder, end-of-day review
 
 **Quick log**:
 Adding a Transaction without opening the main app, from the Quick Settings tile, the home-screen widget or the app shortcut.

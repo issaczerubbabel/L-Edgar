@@ -353,8 +353,8 @@ class CaptureLinkTest {
     }
 
     private companion object {
-        /** 14 Nov 2026, 12:00 UTC. */
-        const val T0 = 1_794_657_600_000L
+        /** Now: the live match only looks back `LedgerMatcher.LOOKBACK_DAYS` from the real date, so a fixed one goes stale. */
+        val T0: Long = System.currentTimeMillis()
 
         /** 14 Nov 2026, 20:00 in India. */
         val NOV_14_EVENING: Long = java.time.LocalDateTime.of(2026, 11, 14, 20, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
